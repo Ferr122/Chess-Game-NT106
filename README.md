@@ -11,6 +11,35 @@
 > **Đồ án môn học:** Lập trình Mạng Căn bản (NT106)  
 > **Đề tài:** Xây dựng ứng dụng Game Cờ Vua Trực Tuyến theo mô hình Client - Server.
 
+## Bản server/TCP hiện tại
+
+Đã triển khai server TCP .NET 10 và client WinForms kiểm thử: đăng ký/đăng nhập, ghép trận, xác nhận sẵn sàng, đồng bộ bàn cờ, chat, đầu hàng, heartbeat và đặt lại mật khẩu bằng mã email.
+
+**Phạm vi:** tài khoản hiện lưu bằng file cục bộ qua `IAccountStore`; luật cờ là `ScriptedDemo` với chuỗi khai cuộc chuẩn bị sẵn qua `IChessRules`. SQL Server, luật cờ đầy đủ, lịch sử và xếp hạng là các phần tích hợp tiếp theo. Các mục tổng quan phía dưới mô tả mục tiêu của cả nhóm.
+
+Chạy từ thư mục repo, với .NET 10 SDK và Windows Desktop Runtime 10 cho client:
+
+```powershell
+dotnet build OnlineChess.slnx -c Release
+dotnet run --project ChessSever -c Release -- --demo-mail
+```
+
+Mở hai terminal khác và chạy ở mỗi terminal:
+
+```powershell
+dotnet run --project ChessClient -c Release
+```
+
+Đăng ký hai tài khoản khác nhau, đăng nhập, cùng bấm **Tìm trận** và **Sẵn sàng**. Đi theo nước demo gợi ý trên giao diện. `--demo-mail` tạo email `.eml` cục bộ để thử reset; để gửi thư thật, cấu hình SMTP theo [hướng dẫn server](docs/server.md).
+
+Chạy bộ kiểm thử độc lập (console runner; trả exit code khác 0 khi có lỗi):
+
+```powershell
+dotnet run --project Chess.Tests -c Release
+```
+
+Chi tiết: [chạy server, SMTP và tích hợp](docs/server.md) · [đặc tả giao thức TCP](docs/protocol.md).
+
 ---
 
 ## 📖 1. Tổng quan dự án
@@ -66,7 +95,7 @@ Chess-Game-NT106/
 
 ## 🛠️ 5. Công nghệ sử dụng
 
-- **Ngôn ngữ lập trình:** C# (.NET Framework / .NET Core)
+- **Ngôn ngữ lập trình:** C# (.NET 10)
 - **Giao diện người dùng (UI):** Windows Forms (WinForms)
 - **Giao thức mạng:** TCP Socket (System.Net.Sockets)
 - **Hệ quản trị CSDL:** Microsoft SQL Server
@@ -74,15 +103,17 @@ Chess-Game-NT106/
 
 ---
 
-## 🚀 6. Hướng dẫn cài đặt và khởi chạy
+## 🚀 6. Môi trường tích hợp SQL Server của nhóm
+
+Phần này là kế hoạch tích hợp. `MainDataBase.sql` hiện là file khung; bản server/TCP chạy bằng file tài khoản cục bộ như hướng dẫn ở trên.
 
 ### Bước 1: Chuẩn bị môi trường
-- Đã cài đặt [Visual Studio 2022](https://visualstudio.microsoft.com/) (có workload **.NET desktop development**).
+- Dùng .NET 10 SDK; nếu chạy bằng Visual Studio, dùng phiên bản hỗ trợ .NET 10 và workload **.NET desktop development**.
 - Đã cài đặt [Microsoft SQL Server](https://www.microsoft.com/en-us/sql-server) và [SSMS](https://learn.microsoft.com/en-us/sql/ssms/download-sql-server-management-studio-ssms).
 
 ### Bước 2: Khởi tạo Cơ sở dữ liệu
 1. Mở SQL Server Management Studio (SSMS) và kết nối tới server SQL của bạn.
-2. Mở file [MainDataBase.sql](file:///c:/Users/doanh.LUCK/OneDrive/Documents/ChatSkibidi%20and%20Gehihi/NT106_ChessGame_Nhom10/Chess-Game-NT106/DataBase/MainDataBase.sql).
+2. Hoàn thiện file [MainDataBase.sql](DataBase/MainDataBase.sql) cùng thành viên phụ trách CSDL.
 3. Thực thi (Execute) script để tạo cơ sở dữ liệu và các bảng liên quan.
 4. Kiểm tra chuỗi kết nối (`Connection String`) trong file cấu hình của `ChessSever` cho khớp với SQL Server cục bộ của bạn.
 

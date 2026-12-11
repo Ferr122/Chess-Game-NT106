@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+.vs/
+.local-data/
+*.user
+*.pfx
+*.p12
+.env
+appsettings.Local.json

@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Shared/Shared.csproj" />
+  <Project Path="ChessSever/ChessSever.csproj" />
+  <Project Path="ChessClient/ChessClient.csproj" />
+  <Project Path="Chess.Tests/Chess.Tests.csproj" />
+</Solution>
