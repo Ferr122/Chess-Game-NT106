@@ -68,6 +68,8 @@ public sealed class TcpGameServer
         {
             _listener.Stop();
             workers.Cancel();
+            // Finish rooms before closing either player, so shutdown cannot become a forfeit.
+            _games.AbortMatchesForShutdown();
             var snapshot = _sessions.Values.ToArray();
             foreach (var running in snapshot)
                 running.Session.CloseAfterSending(Packet.Event("ServerShutdown", new
@@ -76,6 +78,7 @@ public sealed class TcpGameServer
                 }), "ServerShutdown");
             await Task.WhenAll(snapshot.Select(x => x.Task));
             await Task.WhenAll(maintenance, mail);
+            await _games.Archive.FlushAsync();
             _started.TrySetCanceled();
             _log.Write("Stopped");
         }
@@ -93,7 +96,14 @@ public sealed class TcpGameServer
         }
         finally
         {
-            _games.Logout(session, ct.IsCancellationRequested ? "ServerShutdown" : "OpponentLeft");
+            string reason = ct.IsCancellationRequested ? "ServerShutdown" : session.CloseReason switch
+            {
+                "HeartbeatTimeout" => "HeartbeatTimeout",
+                "Disconnected" or "NetworkError" or "WriteFailed" => "OpponentDisconnected",
+                "InternalError" => "ServerError",
+                _ => "OpponentLeft"
+            };
+            _games.Logout(session, reason);
             _sessions.TryRemove(session.Id, out _);
             _log.Write("Disconnected", session.Id, code: session.CloseReason);
         }
@@ -101,13 +111,13 @@ public sealed class TcpGameServer
 
     private async Task MaintainAsync(CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(_options.HeartbeatInterval);
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(Math.Min(250, _options.HeartbeatInterval.TotalMilliseconds)));
         try
         {
             while (await timer.WaitForNextTickAsync(ct))
             {
                 foreach (var item in _sessions.Values) item.Session.CheckHeartbeat();
-                _games.CheckReadyTimeouts();
+                _games.CheckTimeouts();
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }

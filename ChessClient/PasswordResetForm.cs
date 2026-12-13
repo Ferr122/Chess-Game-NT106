@@ -9,7 +9,7 @@ public sealed class PasswordResetForm : Form
     private readonly TextBox _code = new() { Width = 150, MaxLength = 6, Name = "txtResetCode", PlaceholderText = "6 chữ số" };
     private readonly TextBox _password = new() { Width = 330, UseSystemPasswordChar = true, Name = "txtNewPassword" };
     private readonly TextBox _confirm = new() { Width = 330, UseSystemPasswordChar = true, Name = "txtConfirmPassword" };
-    private readonly Label _notice = new() { AutoSize = true, MaximumSize = new(420, 0), Text = "Nhập email đã đăng ký để nhận mã." };
+    private readonly Label _notice = new() { AutoSize = true, MaximumSize = new(420, 0), Text = "Nhập địa chỉ thư điện tử đã đăng ký để nhận mã." };
     private readonly Button _send = new() { Text = "Gửi mã", AutoSize = true };
     private readonly Button _reset = new() { Text = "Đặt lại mật khẩu", AutoSize = true, Enabled = false };
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
@@ -23,19 +23,33 @@ public sealed class PasswordResetForm : Form
         _connection = connection;
         _email.Text = email;
         Text = "Đặt lại mật khẩu";
-        ClientSize = new(480, 390);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        AutoScaleDimensions = new(96, 96);
+        ClientSize = new(480, 520);
+        BackColor = Color.FromArgb(48,46,43);
+        ForeColor = Color.WhiteSmoke;
+        Font = new Font("Segoe UI", 10);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new(20), ColumnCount = 1, AutoSize = true };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new(20), ColumnCount = 1, AutoScroll = true };
         foreach (var control in new Control[]
         {
-            new Label { Text = "Email đã đăng ký", AutoSize = true }, _email, _send,
-            new Label { Text = "Mã trong email (hiệu lực 5 phút)", AutoSize = true }, _code,
-            new Label { Text = "Mật khẩu mới (8–128 ký tự, có chữ và số)", AutoSize = true }, _password,
+            new Label { Text = "Địa chỉ thư điện tử", AutoSize = true }, _email, _send,
+            new Label { Text = "Mã trong thư (có hiệu lực 5 phút)", AutoSize = true }, _code,
+            new Label { Text = "Mật khẩu mới (8-128 ký tự, có chữ và số)", AutoSize = true }, _password,
             new Label { Text = "Nhập lại mật khẩu", AutoSize = true }, _confirm, _reset, _notice
-        }) layout.Controls.Add(control);
+        })
+        {
+            if (control is TextBox or Button)
+            {
+                control.BackColor = control is Button ? Color.FromArgb(74,115,39) : Color.FromArgb(38,36,33);
+                control.ForeColor = Color.White;
+                if (control is TextBox) control.Dock = DockStyle.Top;
+            }
+            layout.Controls.Add(control);
+        }
         Controls.Add(layout);
         _send.Click += async (_, _) => await RunAsync(async () =>
         {

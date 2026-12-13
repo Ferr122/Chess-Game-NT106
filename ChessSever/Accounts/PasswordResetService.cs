@@ -59,7 +59,7 @@ public sealed class PasswordResetService
     {
         string email = AccountService.NormalizeEmail(emailInput);
         if (!_mail.IsAvailable)
-            throw new ServiceException("MAIL_UNAVAILABLE", "Chức năng gửi email chưa được cấu hình trên máy chủ.");
+            throw new ServiceException("MAIL_UNAVAILABLE", "Máy chủ chưa thể gửi thư. Vui lòng thử lại sau.");
         await _gate.WaitAsync(ct);
         try
         {

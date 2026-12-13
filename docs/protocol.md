@@ -40,13 +40,28 @@ Sự kiện có `kind=event`, không có `requestId`. Server có thể gửi s�
 | `Logout` | `{}` | Gỡ khỏi phòng/hàng đợi và đóng kết nối sau phản hồi |
 | `RequestPasswordReset` | `email` | `resetId`, `expiresInSeconds`, `resendAfterSeconds`; không trả mã |
 | `ResetPassword` | `resetId`, `code`, `newPassword` | Đổi mật khẩu, tiêu thụ mã và thu hồi phiên cũ |
-| `FindMatch` | `{}` | `queued=true/false`; ghép trận được báo qua `MatchFound` |
-| `CancelMatch` | `{}` | Gỡ khỏi hàng đợi; nếu đã có phòng thì trả `IN_MATCH` |
+| `Lobby` | `{}` | `LobbyInfo` gồm thông tin cá nhân, số người trực tuyến, bảng xếp hạng, lịch sử và `rulesAvailable` |
+| `Avatar` | Chuỗi ký hiệu quân cờ | Cập nhật ảnh đại diện và trả `LobbyInfo` |
+| `LobbyChat` | `matchId` rỗng, `text` | Phát `LobbyMessage` cho người trong sảnh |
+| `Replay`, `Review` | `matchId`, `offset?` | Biên bản hoặc phân tích của người đã tham gia, mỗi trang tối đa 40 nước |
+| `LiveGames` | `{}` | `LiveGame[]` của các ván công khai đang diễn ra |
+| `Watch` | `matchId` | `LivePosition` ban đầu, sau đó nhận sự kiện cùng tên |
+| `StopWatching` | `{}` | Rời bàn xem, trả `{}` |
+| `FindMatch` | `mode?` | `ranked` (mặc định) hoặc `casual`. Trả `queued=true/false` và báo ghép trận qua `MatchFound` |
+| `StartPractice` | `color`, `level` | `white`, `black` hoặc `random` cho người chơi, độ khó từ 1 đến 4. `MatchFound` có `mode=practice`, `level` và phía máy đã sẵn sàng. |
+| `Hint` | `matchId`, `version` | Trả `uci` gợi ý khi tới lượt người chơi trong ván luyện tập. |
+| `Undo` | `matchId`, `version` | Trả trạng thái và phát `MoveUndone` sau khi lùi về trước nước gần nhất của người chơi. Giữ thời gian đã dùng. |
+| `CreateRoom` | `color?` | `white`, `black` hoặc `random` (mặc định). Trả `code` gồm 6 ký tự |
+| `JoinRoom` | `code` | Dùng mã một lần, không phân biệt hoa thường. Hai người nhận `MatchFound` với `mode=private` |
+| `CancelMatch` | `{}` | Gỡ khỏi hàng đợi hoặc đóng phòng chờ. Nếu đã ghép thì trả `IN_MATCH` |
 | `Ready` | `matchId` | `MatchState`; chờ cả hai trước khi bắt đầu |
+| `Resume` | `matchId`, `key`, `knownPly` | Khôi phục chỗ trên kết nối mới, trả `state` và `opponentSecondsLeft` |
 | `GetState` | `matchId` | `MatchState` hiện tại hoặc trạng thái trận vừa kết thúc của chính phiên |
 | `Move` | `matchId`, `expectedVersion`, `from`, `to`, `promotion?` | Kiểm tra và trả `MatchState`; phát `MoveApplied` cho hai người |
 | `Chat` | `matchId`, `text` | Phát `ChatReceived` trong phòng; text 1–500 ký tự |
 | `Resign` | `matchId` | `MatchState` kết thúc; rời phòng chưa bắt đầu thì hủy trận |
+| `OfferDraw`, `AcceptDraw`, `DeclineDraw` | `matchId` | Cập nhật đề nghị hòa hoặc kết thúc ván |
+| `Rematch` | `matchId` | `pending` cho biết có cần chờ đối thủ xác nhận không |
 
 Các lệnh trận yêu cầu đăng nhập. Server lấy người gửi từ phiên, không tin trường userId hoặc người thắng do client tự khai.
 
@@ -55,20 +70,37 @@ Các lệnh trận yêu cầu đăng nhập. Server lấy người gửi từ ph
 - `Hello`: mã phiên, giới hạn dữ liệu, `rulesMode`, `mailMode`, TLS và chu kỳ heartbeat.
 - `Ping`: client trả `Pong` ngay cả khi người chơi đang suy nghĩ hoặc đang ở form reset.
 - `MatchFound`, `ReadyChanged`, `MatchStarted`, `MoveApplied`, `MatchEnded`: data là `MatchState`.
+- `RoomExpired` báo cho chủ phòng khi mã hết hạn sau 5 phút. `Rematch` giữ loại trận, đổi màu và đặt lại đồng hồ.
+- Trong ván luyện tập, `Rematch` giữ độ khó. `ResumeMoves` gửi lại toàn bộ biên bản để khôi phục đúng ván ngay cả khi mất kết nối lúc đi lại. `Hint` và `Undo` trả `PRACTICE_ONLY` nếu cả hai bên là người chơi.
+- `ResumeTicket` chứa mã khôi phục riêng cho mỗi bên và `graceSeconds`. Client chỉ giữ mã trong bộ nhớ đến khi kết thúc trận.
+- `OpponentConnection` báo `matchId` và `secondsLeft`. Giá trị 0 báo đối thủ đã trở lại.
+- `ResumeMoves` gửi các nước sau `knownPly`, tối đa 40 nước mỗi gói, trước phản hồi `Resume`. Client áp dụng các nước theo thứ tự rồi đồng bộ bàn cờ và đồng hồ từ `state`.
 - `ChatReceived`: `matchId`, `sender` (`UserInfo`), `text`.
+- `LivePosition` cập nhật sau mỗi nước đi và khi ván kết thúc.
+- `ModeratorNotice` gửi chuỗi thông báo nhắc nhở, khóa hoặc mở quyền nhắn tin tới người được xử lý. Thao tác quản lý chỉ thực hiện tại máy chủ.
 - `SessionRevoked`: mật khẩu đã đổi; cần đăng nhập lại.
 - `ServerShutdown`: server đang dừng, sau đó kết nối đóng.
 - `ProtocolError`: phong bì/phiên bản sai, sau đó kết nối đóng.
+
+## Xem trực tiếp
+
+`LiveGames` chỉ liệt kê các ván `ranked` và `casual` ở trạng thái `active`. Mỗi `LiveGame` gồm `matchId`, `mode`, `white`, `whiteElo`, `black`, `blackElo`, `whiteMs`, `blackMs`, `turnStartedMs`, `sideToMove`, `ply` và `viewers`.
+
+`LivePosition` gồm `game`, `version`, `board`, `lastMove` (UCI), `notation` (tối đa 40 nước SAN gần nhất), `inCheck`, `result` và `reason`. Người xem không nhận tin nhắn trong ván hoặc mã khôi phục kết nối. Máy chủ tự gỡ người xem khi ván kết thúc hoặc khi mất kết nối.
 
 ## Trạng thái trận
 
 `awaitingReady -> active -> finished` hoặc `aborted`. `version` tăng khi người chơi xác nhận sẵn sàng lần đầu, nước đi được chấp nhận hoặc trận kết thúc. Gửi lại `Ready` trong cùng trạng thái không tăng phiên bản.
 
-`MatchState`: `matchId`, `version`, `status`, `white`/`black` (`userId`, `username`, `ready`), `board`, `sideToMove`, `ply`, `readyDeadline`, `rulesMode`, `nextDemoMove?`, `winnerId?`, `endReason?`.
+`MatchState` gồm `matchId`, `version`, `status`, `white`/`black` (`userId`, `username`, `ready`), `board`, `sideToMove`, `ply`, `readyDeadline`, `rulesMode`, `winnerId?`, `endReason?`, `inCheck`, `lastMove?`, `drawOfferedBy?`, `legalMoves`, `whiteMs`, `blackMs`, `turnStartedMs`, `mode` và `level`.
+
+`whiteMs` và `blackMs` là số mili giây đã dùng trong các lượt đã dừng. Mỗi bên có 600000 ms. Khi `turnStartedMs` khác 0, trừ thêm thời gian tính từ mốc Unix này cho bên đang đi. Server quyết định `Timeout` hoặc `TimeoutDraw` nếu đối phương thiếu vật chất để chiếu hết. Client kiểm tra premove theo `legalMoves` mới trước khi gửi `Move`. Ghi chú bàn cờ chỉ lưu cục bộ.
+
+`Lobby.games` trả `mode` và `eloDelta` của người xem nếu có dữ liệu SQL.
 
 `sideToMove` là `white` hoặc `black`. `board` gồm 64 ký tự, thứ tự a1…h8 theo từng hàng tăng dần, `.` là trống. Client bỏ qua bản chụp phiên bản thấp hơn của cùng trận. `OUT_OF_SYNC` yêu cầu lấy lại trạng thái; không tự áp dụng hay tự gửi lại một nước không rõ kết quả.
 
-`nextDemoMove` chỉ dùng cho `ScriptedDemo`; khi tích hợp luật cờ thật có thể trả null. Mất kết nối hiện hủy trận, không tự reconnect hoặc cho người khác nhận chỗ người chơi.
+Trong trận đang chơi, server giữ chỗ 30 giây từ khi phát hiện mất mạng. Client tự thử lại khi nhận `RESUME_PENDING`. Nếu gặp `RESUME_UNAVAILABLE`, người chơi cần đăng nhập lại để xem kết quả. Đồng hồ tiếp tục chạy suốt thời gian gián đoạn.
 
 ## Mã lỗi thường gặp
 
@@ -78,6 +110,10 @@ Các lệnh trận yêu cầu đăng nhập. Server lấy người gửi từ ph
 | `AUTH_REQUIRED`, `INVALID_CREDENTIALS` | Chưa đăng nhập hoặc thông tin đăng nhập sai |
 | `ALREADY_ONLINE`, `ALREADY_LOGGED_IN`, `ACCOUNT_EXISTS` | Phiên/tài khoản trùng |
 | `IN_MATCH`, `NOT_IN_MATCH`, `MATCH_NOT_ACTIVE`, `MATCH_NOT_READY` | Trạng thái phòng không cho phép |
+| `ALREADY_WAITING`, `NO_ROOM` | Đang chờ ghép trận hoặc mã phòng không còn hợp lệ |
+| `RULES_UNAVAILABLE` | Máy chủ chưa tích hợp luật cờ, `Hello.rulesMode` là `Unavailable` |
+| `NOT_LIVE`, `WATCHING` | Ván không mở cho người xem hoặc cần rời bàn đang xem trước |
+| `CHAT_MUTED` | Tài khoản đang bị khóa quyền nhắn tin |
 | `OUT_OF_SYNC`, `NOT_YOUR_TURN`, `INVALID_MOVE` | Phiên bản/lượt/nước đi bị từ chối |
 | `RESET_COOLDOWN`, `INVALID_RESET_CODE` | Chưa đến lúc cấp lại mã hoặc mã không còn hợp lệ |
 | `MAIL_UNAVAILABLE`, `RATE_LIMITED`, `SERVER_BUSY`, `SERVER_ERROR` | Chức năng chưa cấu hình, giới hạn tải hoặc lỗi nội bộ |

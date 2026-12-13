@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ChessSever.Accounts;
+using ChessSever.Database;
 using ChessSever.Game;
 using ChessSever.Networking;
 using ChessSever.Services;
@@ -9,8 +10,11 @@ using Shared.Protocol;
 namespace ChessSever.Routing;
 
 public sealed class PacketRouter(IAccountStore store, AccountService accounts, PasswordResetService resets,
-    GameCoordinator games, ServerLog log)
+    GameCoordinator games, ServerLog log, ChessAI? ai = null, string? engine = null)
 {
+    private readonly ChatFilter _filter = new(ai ?? new(), store as ChessDatabase, log);
+    internal ChatFilter Filter => _filter;
+    private readonly ReviewService _reviews = new(engine, ai ?? new(), store as ChessDatabase, log);
     // Bounded authentication concurrency protects game/heartbeat handling from password-hash bursts.
     // Serializing login/reset also makes session revocation atomic with respect to new logins.
     private readonly SemaphoreSlim _accountGate = new(1, 1);
@@ -37,6 +41,11 @@ public sealed class PacketRouter(IAccountStore store, AccountService accounts, P
                     result = new { protocolVersion = 1, rulesMode = games.RulesMode, mailMode = resets.MailMode };
                     break;
                 case "Ping": result = new { }; break;
+                case "Resume":
+                    await _accountGate.WaitAsync(ct);
+                    try { games.Resume(session, packet, packet.Read<ResumeRequest>()); }
+                    finally { _accountGate.Release(); }
+                    return;
                 case "Register":
                     Limit("register:" + session.RemoteAddress, 10, TimeSpan.FromMinutes(10));
                     await _accountGate.WaitAsync(ct);
@@ -66,7 +75,7 @@ public sealed class PacketRouter(IAccountStore store, AccountService accounts, P
                     Limit("reset-request:" + session.RemoteAddress, 10, TimeSpan.FromMinutes(10));
                     result = await resets.RequestAsync(packet.Read<ResetCodeRequest>().Email, ct);
                     session.Send(Packet.Reply(packet, result, message:
-                        "Nếu email đã đăng ký, mã sẽ được gửi đến hộp thư. Kiểm tra cả thư rác; chờ một phút trước khi gửi lại."));
+                        "Nếu địa chỉ này đã đăng ký, bạn sẽ nhận được mã trong hộp thư. Hãy kiểm tra cả thư rác và chờ một phút trước khi yêu cầu mã mới."));
                     return;
                 case "ResetPassword":
                     Limit("reset-submit:" + session.RemoteAddress, 20, TimeSpan.FromMinutes(10));
@@ -79,14 +88,51 @@ public sealed class PacketRouter(IAccountStore store, AccountService accounts, P
                     }
                     finally { _accountGate.Release(); }
                     return;
-                case "FindMatch": result = games.FindMatch(session); break;
+                case "FindMatch": result = await games.FindMatchAsync(session, packet.Read<FindMatchRequest>(), ct); break;
+                case "StartPractice": result = games.StartPractice(session, packet.Read<PracticeRequest>()); break;
+                case "Hint": result = await games.HintAsync(session, packet.Read<PracticeAction>(), ct); break;
+                case "Undo": result = games.Undo(session, packet.Read<PracticeAction>()); break;
+                case "CreateRoom": result = games.CreateRoom(session, packet.Read<CreateRoomRequest>()); break;
+                case "JoinRoom": result = games.JoinRoom(session, packet.Read<RoomCode>()); break;
                 case "CancelMatch": result = games.CancelMatch(session); break;
                 case "Ready": result = games.Ready(session, packet.Read<MatchRequest>()); break;
                 case "GetState": result = games.GetState(session, packet.Read<MatchRequest>()); break;
                 case "Move": result = games.Move(session, packet.Read<MoveRequest>()); break;
-                case "Chat":
+                case "OfferDraw": case "AcceptDraw": case "DeclineDraw":
+                    result = games.Draw(session, packet.Read<MatchRequest>(), packet.Type); break;
+                case "Rematch": result = await games.RematchAsync(session, packet.Read<MatchRequest>(), ct); break;
+                case "LiveGames": result = games.LiveGames(session); break;
+                case "Watch": games.Watch(session, packet, packet.Read<MatchRequest>()); return;
+                case "StopWatching": RequireUser(session); games.StopWatching(session); result = new { }; break;
+                case "Lobby": case "Avatar":
+                    var player = RequireUser(session);
+                    if (packet.Type == "Avatar")
+                    {
+                        string avatar = packet.Read<string>();
+                        if (store is not ChessDatabase db || avatar is not ("♞" or "♜" or "♛" or "♚" or "♝" or "♟"))
+                            throw new ServiceException("BAD_INPUT", "Ảnh đại diện không hợp lệ.");
+                        await db.AvatarAsync(player.Id, avatar, ct);
+                    }
+                    var info = await games.Archive.LobbyAsync(player, games.OnlineCount, ct);
+                    result = info with { Engine = _reviews.Available, Coach = ai?.Enabled == true, Moderation = ai?.Enabled == true,
+                        RulesAvailable = games.RulesAvailable };
+                    break;
+                case "Replay": case "Review":
+                    var owner = RequireUser(session);
+                    var page = packet.Read<ReplayRequest>();
+                    if (page.Offset < 0) throw new ServiceException("BAD_INPUT", "Trang không hợp lệ.");
+                    var moves = await games.Archive.MovesAsync(page.MatchId, owner.Id, ct);
+                    result = packet.Type == "Review" ? _reviews.Page(page.MatchId, moves, page.Offset)
+                        : new ReplayPage(ReplayPage.InitialBoard, moves.Length, moves.Skip(page.Offset).Take(40).ToArray());
+                    break;
+                case "LobbyChat": case "Chat":
                     Limit("chat:" + session.Id, 30, TimeSpan.FromMinutes(1));
-                    result = games.Chat(session, packet.Read<ChatRequest>());
+                    var chat = packet.Read<ChatRequest>();
+                    bool lobby = packet.Type == "LobbyChat";
+                    games.ValidateChat(session, chat, lobby);
+                    var sender = RequireUser(session);
+                    await _filter.CheckAsync(sender.Id, chat.Text, ct, sender.Username);
+                    result = games.Chat(session, chat, lobby);
                     break;
                 case "Resign": result = games.Resign(session, packet.Read<MatchRequest>()); break;
                 default: throw new ServiceException("UNKNOWN_COMMAND", "Lệnh chưa được hỗ trợ.");
@@ -110,6 +156,9 @@ public sealed class PacketRouter(IAccountStore store, AccountService accounts, P
             session.Send(Packet.Reply(packet, code: "SERVER_ERROR", message: "Không xử lý được yêu cầu. Vui lòng thử lại sau.", ok: false));
         }
     }
+
+    private static UserInfo RequireUser(ClientSession session) => session.User ??
+        throw new ServiceException("AUTH_REQUIRED", "Vui lòng đăng nhập.");
 
     private void Limit(string key, int count, TimeSpan interval)
     {

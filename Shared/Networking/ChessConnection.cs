@@ -87,11 +87,14 @@ public sealed class ChessConnection : IAsyncDisposable
         var request = Packet.Request(type, data);
         var waiter = new TaskCompletionSource<Packet>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[request.RequestId!] = waiter;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct, _stop.Token);
+        // Close completes all pending waiters. Linking the wait to _stop can cancel a
+        // response that was already received immediately before EOF (e.g. Logout).
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
         try
         {
-            await SendAsync(request, timeout.Token).ConfigureAwait(false);
+            using var sending = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, _stop.Token);
+            await SendAsync(request, sending.Token).ConfigureAwait(false);
             return await waiter.Task.WaitAsync(timeout.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested && !_stop.IsCancellationRequested)
@@ -113,18 +116,24 @@ public sealed class ChessConnection : IAsyncDisposable
     private async Task ReceiveAsync()
     {
         string reason = "Máy chủ đã đóng kết nối.";
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        TimeSpan silence = TimeSpan.FromSeconds(20);
         try
         {
             while (!_stop.IsCancellationRequested)
             {
-                Packet? packet = await PacketCodec.ReadAsync(_stream, _stop.Token).ConfigureAwait(false);
+                // A half-open TCP connection may never deliver EOF or another frame.
+                idle.CancelAfter(silence);
+                Packet? packet = await PacketCodec.ReadAsync(_stream, idle.Token).ConfigureAwait(false);
                 if (packet is null) break;
+                if (packet.Type == "Hello" && packet.Kind == "event")
+                    silence = TimeSpan.FromSeconds(Math.Clamp(3.0 * packet.Read<ServerHello>().HeartbeatSeconds, 15, 3600));
                 if (packet.Kind == "response" && packet.RequestId is { } id)
                 {
                     if (_pending.TryGetValue(id, out var waiter)) waiter.TrySetResult(packet);
                 }
                 else if (packet.Kind == "event" && packet.Type == "Ping")
-                    await SendAsync(Packet.Request("Pong", new { }), _stop.Token).ConfigureAwait(false);
+                    await SendAsync(Packet.Request("Pong", new { }), idle.Token).ConfigureAwait(false);
                 else if (packet.Kind == "event") EventReceived?.Invoke(packet);
             }
         }

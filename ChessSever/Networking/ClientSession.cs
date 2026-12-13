@@ -26,8 +26,17 @@ public sealed class ClientSession
     public string RemoteAddress { get; }
     public UserInfo? User { get; internal set; }
     internal GameRoom? Room { get; set; }
+    internal GameRoom? Watching { get; set; }
+    // Guarded by the active room's gate. The seat stays reserved until this monotonic deadline.
+    internal long? ResumeUntil { get; set; }
+    internal string DepartureReason { get; set; } = "OpponentDisconnected";
     internal LinkedListNode<ClientSession>? QueueNode { get; set; }
+    internal string QueueMode { get; set; } = "ranked";
+    internal int Rating { get; set; }
+    internal long WaitingSince { get; set; }
+    internal string? Invite { get; set; }
     internal MatchState? LastMatch { get; set; }
+    internal string? Rematch { get; set; }
     public bool IsClosing => Volatile.Read(ref _closing) != 0;
     public string CloseReason => _closeReason;
 
@@ -51,8 +60,7 @@ public sealed class ClientSession
 
     public void Close(string reason)
     {
-        Interlocked.Exchange(ref _closing, 1);
-        _closeReason = reason;
+        if (Interlocked.Exchange(ref _closing, 1) == 0) _closeReason = reason;
         _stop.Cancel();
         _outbox.Complete();
         _client.Dispose();
@@ -123,11 +131,11 @@ public sealed class ClientSession
         catch (Exception ex) when (ex is IOException or SocketException or JsonException
             or AuthenticationException or ObjectDisposedException)
         {
-            _closeReason = ex is JsonException or InvalidDataException ? "BadFrame" : "NetworkError";
+            if (!IsClosing) _closeReason = ex is JsonException or InvalidDataException ? "BadFrame" : "NetworkError";
             _log.Write("SessionIoFailed", Id, code: ex.GetType().Name);
         }
         catch (Exception ex)
-        { _closeReason = "InternalError"; _log.Write("SessionFault", Id, code: ex.GetType().Name); }
+        { if (!IsClosing) _closeReason = "InternalError"; _log.Write("SessionFault", Id, code: ex.GetType().Name); }
         finally
         {
             Close(_closeReason);

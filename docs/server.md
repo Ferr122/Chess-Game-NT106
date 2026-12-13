@@ -7,20 +7,29 @@
 - Đăng ký với tên 3–20 ký tự chữ ASCII/số/gạch dưới, email duy nhất và mật khẩu 8–128 ký tự có chữ và số.
 - Mật khẩu dùng PBKDF2-HMAC-SHA256, 600.000 vòng, salt 16 byte và hash 32 byte.
 - Một tài khoản có một phiên đăng nhập. Đăng nhập thành công gắn danh tính vào kết nối.
-- Ghép cặp theo thứ tự chờ; cả hai có 30 giây để xác nhận sẵn sàng.
+- Xếp hạng ưu tiên người chờ lâu rồi chọn đối thủ gần Elo nhất. Mức chênh tối đa là 50, 100, 200, 400 Elo tương ứng từ giây 0, 10, 20, 30. Sau 45 giây có thể ghép với mọi mức Elo. Giải trí dùng hàng đợi riêng theo thứ tự đến.
+- Mã phòng riêng dùng một lần, hết hạn sau 5 phút. Chủ phòng chọn màu hoặc để ngẫu nhiên. Tái đấu đổi màu và giữ loại trận.
+- Cả hai có 30 giây xác nhận sẵn sàng. Khi bắt đầu, mỗi bên có 10 phút, không cộng giây. Đồng hồ server chạy cả khi mất kết nối.
 - Kiểm tra thành viên phòng, lượt đi và phiên bản; phát cùng trạng thái cho hai người.
 - `GetState`, chat tối đa 500 ký tự, đầu hàng và thông báo khi người chơi rời phòng.
-- Heartbeat mỗi 5 giây; hết 20 giây không nhận dữ liệu hợp lệ thì đóng phiên. Mất kết nối hủy trận; chưa có reconnect giữ ván.
+- Heartbeat mỗi 5 giây. Sau 20 giây không nhận dữ liệu hợp lệ, server đóng kết nối. Với trận đang chơi, server giữ chỗ thêm 30 giây kể từ lúc phát hiện mất mạng. Khi hết hạn, đối thủ còn kết nối thắng. Nếu cả hai đều mất kết nối, server hủy trận khi chỗ đầu tiên hết hạn. Đăng xuất chủ động khi đang chơi bị xử thua ngay. Khôi phục yêu cầu cùng tiến trình client và server.
 - Mỗi client có một vòng nhận và một vòng gửi, hàng đợi tối đa 32 thông điệp/128 KiB, phần thân mỗi thông điệp tối đa 16 KiB. Hàng đợi đầy đóng client nhận chậm, không bỏ âm thầm nước đi.
 - Header/body gửi dở có hạn chờ 10 giây sau byte đầu tiên; mỗi thao tác ghi có hạn chờ 5 giây.
 
-Tài khoản dùng `FileAccountStore`, lưu bằng file thay thế nguyên tử, dành cho **một tiến trình server**. Module luật cờ là `ScriptedChessRules`, chỉ chấp nhận:
+Phần thi đấu và luyện tập ở trên cần một lớp thực hiện `IChessRules`. Khi `rules` còn là `null`, máy chủ báo `RULES_UNAVAILABLE` trước khi đưa người chơi vào hàng đợi hoặc tạo phòng. Các chức năng tài khoản, sảnh, lịch sử và quản lý vẫn hoạt động. Khi chưa cấu hình SQL, `FileAccountStore` lưu tài khoản cục bộ cho một tiến trình, lịch sử ở trong RAM và Elo mặc định là 1200.
 
-```text
-e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6
+## Bật SQL Server
+
+Từ thư mục gốc, chạy script tạo hoặc cập nhật cơ sở dữ liệu trước khi khởi động server trong cùng terminal.
+
+```powershell
+sqlcmd -S localhost -E -C -b -f 65001 -i 'DataBase\MainDataBase.sql'
+$env:CHESS_SQL_CONNECTION='Server=localhost;Database=OnlineChessDB;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
 ```
 
-Đây là bản kiểm thử mạng. SQL Server, luật cờ đầy đủ và lưu lịch sử trận chưa được tích hợp.
+Script gán `ranked` cho ván cũ. SQL chỉ cập nhật Elo cho ván xếp hạng đã kết thúc. Bảng `dbo.PracticeGames` lưu riêng biên bản, màu quân, độ khó, kết quả và phân tích của ván luyện tập theo tài khoản. Ván này không thay đổi thành tích thi đấu.
+
+Đặt `CHESS_STOCKFISH_PATH` trỏ đến tệp thực thi Stockfish trước khi chạy máy chủ để phân tích ván đã lưu. Sau khi tích hợp luật cờ, Stockfish cũng cung cấp gợi ý và bốn mức chơi với `Skill Level` lần lượt là 0, 5, 12 và 20. Máy chủ bỏ kết quả cũ nếu người chơi đã đi lại hoặc ván đã kết thúc.
 
 ## Chạy nhanh
 
@@ -28,7 +37,7 @@ Từ thư mục gốc, cài .NET 10 SDK và Windows Desktop Runtime 10 cho WinFo
 
 ```powershell
 dotnet build OnlineChess.slnx -c Release
-dotnet run --project ChessSever -c Release -- --demo-mail
+dotnet run --project ChessDashboard -c Release -- --demo-mail
 ```
 
 Mỗi terminal client:
@@ -37,7 +46,15 @@ Mỗi terminal client:
 dotnet run --project ChessClient -c Release
 ```
 
-Chọn host `127.0.0.1`, port `9000`, TLS bỏ chọn cho thử cục bộ. Tạo hai tài khoản khác nhau; tìm trận, xác nhận sẵn sàng rồi đi theo gợi ý trên giao diện.
+Chọn địa chỉ `127.0.0.1`, cổng `9000` và bỏ chọn TLS khi chạy cục bộ. Để chạy máy chủ dòng lệnh, dùng `dotnet run --project ChessSever -c Release -- --demo-mail` thay cho `ChessDashboard`. Hai ứng dụng dùng chung cấu hình và mỗi cổng chỉ chạy một ứng dụng máy chủ.
+
+## Bảng quản lý và xem trực tiếp
+
+`ChessDashboard` tự chạy máy chủ trong cùng tiến trình. Bảng cập nhật mỗi 2 giây, hiển thị số kết nối, người trực tuyến, ván đang chơi, người xem và người chờ. Nhật ký giữ tối đa 300 sự kiện gần nhất và không hiển thị nội dung trò chuyện. Dùng **Chỉ xem vi phạm và xử lý** để lọc sự kiện.
+
+Chọn người chơi để **Nhắc nhở**, **Khóa nhắn tin 15 phút** hoặc **Mở nhắn tin**. Cột **Vi phạm (1 giờ)** đếm số lần vi phạm trong 60 phút gần nhất. Tài khoản ngoại tuyến còn vi phạm hoặc hạn khóa vẫn xuất hiện trong bảng. SQL lưu thao tác tại `dbo.ModerationActions` và tổng hợp hạn khóa qua `dbo.vw_ChatRestrictions`. Các nút quản lý chỉ có trên máy chủ. Nút X thu nhỏ cửa sổ. Chọn **Dừng máy chủ** rồi xác nhận sẽ hủy các ván đang diễn ra và chờ ghi dữ liệu.
+
+Người chơi đã đăng nhập có thể mở **Xem trực tiếp** để theo dõi ván xếp hạng hoặc giải trí đang chơi. Người xem cần rời bàn trước khi tìm đối thủ. Máy chủ gửi riêng trạng thái công khai, đồng hồ và kết quả, giữ kín tin nhắn trong trận và thông tin khôi phục kết nối.
 
 Mặc định dữ liệu ở `%LOCALAPPDATA%\NT106Chess\accounts.json`. `CHESS_DATA_DIR` có thể đổi thư mục này. Khi dùng `--demo-mail`, thư được lưu ở thư mục `mail` trong thư mục dữ liệu; xem nội dung file `.eml` để lấy mã. Chế độ này chỉ cho phép listener loopback.
 
@@ -75,7 +92,7 @@ Hàng đợi email có giới hạn; lỗi gửi được ghi theo loại lỗi,
 | Biến | Mặc định / ý nghĩa |
 |---|---|
 | `CHESS_BIND` | `127.0.0.1`; đổi IP card LAN hoặc `0.0.0.0` để nghe từ máy khác |
-| `CHESS_PORT` | `9000` |
+| `CHESS_PORT` | `9000`. Client cũng đọc giá trị này lúc khởi động, có thể đổi ở màn hình đăng nhập. |
 | `CHESS_TLS_PFX` | Đường dẫn chứng chỉ PFX có private key |
 | `CHESS_TLS_PASSWORD` | Mật khẩu PFX nếu có |
 
@@ -88,21 +105,11 @@ Không tự động thêm chứng chỉ vào trust store hoặc tắt xác thự
 | Thành phần | Hợp đồng |
 |---|---|
 | `IAccountStore` | Tìm theo username/email, tạo tài khoản và thay hash theo `expectedStamp`. Adapter SQL phải bảo đảm username/email duy nhất và phép thay mật khẩu nguyên tử. |
-| `IChessRules` | Tạo vị trí đầu, kiểm tra/áp dụng nước đi và trả `MoveOutcome`. Trả đối tượng mới, không sửa vị trí đầu vào. |
+| `IChessRules` | Cung cấp `Mode`, `InitialPosition`, `LegalMoves` (cặp ô như `e2e4`), `IsInCheck`, `CanMate` và `TryMove`. |
 | `ChessPosition.Board` | Chuỗi 64 ký tự theo a1…h1, a2…h2,…a8…h8; `.` là trống, quân trắng chữ hoa, đen chữ thường. |
-| `MoveOutcome` | `Accepted`, vị trí mới, lỗi; có thể trả `EndReason` và `WinnerColor` để server kết thúc trận. |
+| `MoveOutcome` | Trả `Accepted`, vị trí mới, `San` và lỗi nếu có. Khi ván kết thúc, trả `EndReason` và `WinnerColor` (`white`, `black` hoặc `null` nếu hòa). |
 | `Shared.Networking.ChessConnection` | Một vòng đọc, ghép phản hồi qua `requestId`, tự trả lời heartbeat; gắn event handler rồi gọi `Start()` một lần. |
 
-Module luật cờ có thể bổ sung dữ liệu nội bộ cần cho nhập thành, bắt tốt qua đường và hòa cờ. DTO gửi client chỉ phản ánh phần trạng thái cần hiển thị. Đổi implementation tại nơi khởi tạo trong `ChessSever/Program.cs`.
+Viết lớp thực hiện `IChessRules` trong `ChessSever/Game`, sau đó thay `IChessRules? rules = null` trong `ChessSever/ServerHost.cs` bằng đối tượng vừa tạo. Một đối tượng dùng chung cho nhiều ván. `TryMove` nhận vị trí và lịch sử trước nước đi để xét cả các trường hợp hòa. Trả vị trí mới, giữ nguyên dữ liệu đầu vào vì chức năng gợi ý cũng gọi phương thức này. `CanMate` cho biết bên còn giờ có khả năng chiếu hết hay không. Máy chủ quản lý đồng hồ, thứ tự lượt, lịch sử, đề nghị hòa và kết nối.
 
-`GameCoordinator` giữ trạng thái trận trong RAM, chưa lưu ván qua lần khởi động lại. Client áp dụng trạng thái từ sự kiện `MoveApplied`; không áp dụng lần hai khi nhận phản hồi `Move`. Nếu hết hạn chờ một yêu cầu, kiểm tra trạng thái trước khi thử lại thao tác thay đổi trận.
-
-## Kiểm thử
-
-```powershell
-dotnet run --project Chess.Tests -c Release
-```
-
-Console runner gồm 14 nhóm: framing/UTF-8/EOF, hàng đợi gửi, burst và thông điệp sai, lưu hash, phiên/phòng/ready/lượt/phiên bản/chat, 10 client/5 phòng, heartbeat/shutdown, TLS, reset qua TCP, hết hạn/lần thử/dùng một lần, lỗi gửi mail, pickup, SMTP STARTTLS và từ chối gửi credential khi thiếu TLS.
-
-Test dùng cổng loopback tự cấp, thư mục `.local-data/tests`, fake mail/SMTP cục bộ và chứng chỉ tự ký tạm thời. Test không gửi email tới người thật, không thay đổi trust store. Đây là kiểm thử chức năng và đồng thời ở mức demo; chưa phải benchmark tải lớn hoặc xác nhận giao thư qua một nhà cung cấp thật.
+`GameCoordinator` giữ ván đang chơi trong RAM. SQL lưu các ván đã kết thúc để có thể xem lại sau khi khởi động máy chủ. Client áp dụng trạng thái từ sự kiện `MoveApplied` một lần. Nếu hết hạn chờ một yêu cầu, kiểm tra trạng thái trước khi thử lại thao tác thay đổi trận.

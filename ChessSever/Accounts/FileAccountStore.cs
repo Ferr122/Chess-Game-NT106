@@ -42,7 +42,7 @@ public sealed class FileAccountStore : IAccountStore, IDisposable
         {
             if (_accounts.Any(a => a.Username.Equals(account.Username, StringComparison.OrdinalIgnoreCase)
                 || a.Email.Equals(account.Email, StringComparison.OrdinalIgnoreCase)))
-                throw new ServiceException("ACCOUNT_EXISTS", "Tên đăng nhập hoặc email đã được sử dụng.");
+                throw new ServiceException("ACCOUNT_EXISTS", "Tên đăng nhập hoặc địa chỉ thư điện tử đã được sử dụng.");
             List<Account> next = [.. _accounts, account];
             await SaveAsync(next, ct);
             _accounts = next;

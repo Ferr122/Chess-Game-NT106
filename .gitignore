@@ -2,6 +2,11 @@
 **/obj/
 .vs/
 .local-data/
+/Chess.Tests/
+TestResults/
+*.log
+*.eml
+accounts.json
 *.user
 *.pfx
 *.p12

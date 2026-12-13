@@ -15,7 +15,7 @@ public sealed class AccountService(IAccountStore store)
     {
         string username = request.Username?.Trim() ?? "";
         if (username.Length is < 3 or > 20 || username.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_'))
-            throw new ServiceException("BAD_INPUT", "Tên đăng nhập gồm 3–20 chữ cái, số hoặc dấu gạch dưới.");
+            throw new ServiceException("BAD_INPUT", "Tên đăng nhập gồm 3-20 chữ cái, số hoặc dấu gạch dưới.");
         string email = NormalizeEmail(request.Email);
         ValidatePassword(request.Password);
         var (salt, hash) = Hash(request.Password);
@@ -46,7 +46,7 @@ public sealed class AccountService(IAccountStore store)
         if (email.Length is < 3 or > 254 || email.Contains('\r') || email.Contains('\n')
             || !MailAddress.TryCreate(email, out var parsed) || parsed.Address != email
             || !parsed.Host.Contains('.'))
-            throw new ServiceException("BAD_INPUT", "Nhập email dạng ten@example.com.");
+            throw new ServiceException("BAD_INPUT", "Nhập địa chỉ thư điện tử theo mẫu ten@example.com.");
         return email.ToLowerInvariant();
     }
 
@@ -54,7 +54,7 @@ public sealed class AccountService(IAccountStore store)
     {
         if (password is null || password.Length is < 8 or > 128
             || !password.Any(char.IsLetter) || !password.Any(char.IsDigit))
-            throw new ServiceException("BAD_INPUT", "Mật khẩu dài 8–128 ký tự, có ít nhất một chữ và một số.");
+            throw new ServiceException("BAD_INPUT", "Mật khẩu dài 8-128 ký tự, có ít nhất một chữ và một số.");
     }
 
     public static (string Salt, string Hash) Hash(string password)

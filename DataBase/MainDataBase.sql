@@ -44,7 +44,7 @@ BEGIN
         Username        VARCHAR(20)  COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
 
         -- Email đã chuẩn hóa chữ thường (tối đa 254 ký tự theo RFC 5321)
-        Email           VARCHAR(254) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+        Email           NVARCHAR(254) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
 
         -- Salt 16 byte (Base64 = 24 ký tự) & Hash 32 byte PBKDF2-HMAC-SHA256 (Base64 = 44 ký tự)
         Salt            VARCHAR(64)                                    NOT NULL,
@@ -111,7 +111,7 @@ BEGIN
         Status          VARCHAR(20)       NOT NULL
             CONSTRAINT DF_Matches_Status DEFAULT ('awaitingReady'),
 
-        -- Chế độ luật cờ (vd: 'ScriptedDemo', 'Standard')
+        -- Tên bộ luật do máy chủ cung cấp
         RulesMode       VARCHAR(30)       NOT NULL
             CONSTRAINT DF_Matches_RulesMode DEFAULT ('Standard'),
 
@@ -328,12 +328,18 @@ FROM dbo.Accounts AS a;
 GO
 
 -- 4.2. Tổng hợp lịch sử trận đấu kèm tên người chơi
+IF COL_LENGTH('dbo.Matches', 'MatchMode') IS NULL
+    ALTER TABLE dbo.Matches ADD MatchMode VARCHAR(10) NOT NULL CONSTRAINT DF_Matches_MatchMode DEFAULT ('ranked')
+        CONSTRAINT CK_Matches_MatchMode CHECK (MatchMode IN ('ranked','casual','private'));
+GO
+
 CREATE OR ALTER VIEW dbo.vw_MatchHistory
 AS
 SELECT
     m.Id AS MatchId,
     m.Status,
     m.RulesMode,
+    m.MatchMode,
     m.WhiteUserId,
     w.Username AS WhiteUsername,
     m.BlackUserId,
@@ -372,7 +378,7 @@ GO
 CREATE OR ALTER PROCEDURE dbo.sp_Account_Create
     @Id            CHAR(32),
     @Username      VARCHAR(20),
-    @Email         VARCHAR(254),
+    @Email         NVARCHAR(254),
     @Salt          VARCHAR(64),
     @PasswordHash  VARCHAR(64),
     @Iterations    INT,
@@ -422,6 +428,7 @@ GO
 -- ----------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE dbo.sp_Match_RecordMove
     @MatchId     CHAR(32),
+    @ExpectedVersion INT,
     @Ply         INT,
     @PlayerId    CHAR(32),
     @Side        VARCHAR(5),
@@ -447,13 +454,18 @@ BEGIN
         Version      = @NewVersion
     WHERE Id = @MatchId
       AND Status = 'active'
+      AND Version = @ExpectedVersion
+      AND @NewVersion = Version + 1
+      AND @NextSide <> @Side
+      AND SideToMove = @Side
+      AND Ply = @Ply - 1
       AND ((@Side = 'white' AND WhiteUserId = @PlayerId)
         OR (@Side = 'black' AND BlackUserId = @PlayerId));
 
     IF @@ROWCOUNT = 0
     BEGIN
         ROLLBACK TRANSACTION;
-        THROW 50001, N'Trận đấu không tồn tại, không ở trạng thái active hoặc sai người đi.', 1;
+        THROW 50001, N'Trận đấu không tồn tại, đã thay đổi, không ở trạng thái active hoặc sai người đi.', 1;
     END;
 
     INSERT INTO dbo.MatchMoves
@@ -490,11 +502,13 @@ BEGIN
     DECLARE @WhiteUserId CHAR(32);
     DECLARE @BlackUserId CHAR(32);
     DECLARE @CurrentStatus VARCHAR(20);
+    DECLARE @Mode VARCHAR(10);
 
     SELECT
         @WhiteUserId   = WhiteUserId,
         @BlackUserId   = BlackUserId,
-        @CurrentStatus = Status
+        @CurrentStatus = Status,
+        @Mode = MatchMode
     FROM dbo.Matches WITH (UPDLOCK, HOLDLOCK)
     WHERE Id = @MatchId;
 
@@ -538,9 +552,9 @@ BEGIN
             END;
 
         DECLARE @ExpectedWhite FLOAT =
-            1.0 / (1.0 + POWER(10.0, CAST(@BlackElo - @WhiteElo AS FLOAT) / 400.0));
+            1.0 / (1.0 + POWER(CAST(10 AS FLOAT), CAST(@BlackElo - @WhiteElo AS FLOAT) / 400.0));
 
-        SET @WhiteDelta = CAST(ROUND(32.0 * (@WhiteScore - @ExpectedWhite), 0) AS INT);
+        SET @WhiteDelta = CASE WHEN @Mode = 'ranked' THEN CAST(ROUND(32.0 * (@WhiteScore - @ExpectedWhite), 0) AS INT) ELSE 0 END;
         SET @BlackDelta = -@WhiteDelta;
 
         UPDATE dbo.Accounts
@@ -650,5 +664,65 @@ BEGIN
 END;
 GO
 
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID('dbo.Accounts') AND name='Email' AND system_type_id=167)
+BEGIN
+    BEGIN TRANSACTION;
+    ALTER TABLE dbo.Accounts DROP CONSTRAINT UQ_Accounts_Email, CK_Accounts_Email_Format;
+    ALTER TABLE dbo.Accounts ALTER COLUMN Email NVARCHAR(254) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL;
+    ALTER TABLE dbo.Accounts ADD CONSTRAINT UQ_Accounts_Email UNIQUE (Email),
+        CONSTRAINT CK_Accounts_Email_Format CHECK (LEN(Email) BETWEEN 3 AND 254 AND Email LIKE '%_@_%.%' AND Email NOT LIKE '% %');
+    COMMIT TRANSACTION;
+END;
+GO
+IF OBJECT_ID('dbo.MatchAnalysis','U') IS NULL
+    CREATE TABLE dbo.MatchAnalysis (
+        MatchId CHAR(32) PRIMARY KEY REFERENCES dbo.Matches(Id) ON DELETE CASCADE,
+        Payload NVARCHAR(MAX) NOT NULL CHECK (ISJSON(Payload)=1));
+IF OBJECT_ID('dbo.ModerationViolations','U') IS NULL
+    CREATE TABLE dbo.ModerationViolations (
+        Id BIGINT IDENTITY PRIMARY KEY, UserId CHAR(32) NOT NULL REFERENCES dbo.Accounts(Id),
+        CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSDATETIMEOFFSET(), MutedUntil DATETIMEOFFSET NULL);
+GO
+IF OBJECT_ID('dbo.PracticeGames','U') IS NULL
+BEGIN
+    CREATE TABLE dbo.PracticeGames (
+        Id CHAR(32) PRIMARY KEY,
+        UserId CHAR(32) NOT NULL REFERENCES dbo.Accounts(Id),
+        HumanWhite BIT NOT NULL,
+        Difficulty INT NOT NULL CHECK (Difficulty BETWEEN 1 AND 4),
+        Result VARCHAR(7) NOT NULL CHECK (Result IN ('1-0','0-1','1/2-1/2')),
+        EndReason VARCHAR(50) NOT NULL,
+        EndedAt DATETIMEOFFSET NOT NULL,
+        Moves NVARCHAR(MAX) NOT NULL CHECK (ISJSON(Moves)=1),
+        Analysis NVARCHAR(MAX) NULL CHECK (ISJSON(Analysis)=1));
+    CREATE INDEX IX_PracticeGames_History ON dbo.PracticeGames(UserId, EndedAt DESC);
+END;
+GO
+IF OBJECT_ID('dbo.ModerationActions','U') IS NULL
+BEGIN
+    CREATE TABLE dbo.ModerationActions (
+        Id BIGINT IDENTITY PRIMARY KEY,
+        UserId CHAR(32) NOT NULL REFERENCES dbo.Accounts(Id),
+        ActionName VARCHAR(12) NOT NULL CHECK (ActionName IN ('Warn','Mute','Unmute')),
+        CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+        MutedUntil DATETIMEOFFSET NULL);
+    CREATE INDEX IX_ModerationActions_User ON dbo.ModerationActions(UserId, Id DESC);
+END;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.ModerationViolations') AND name='IX_Violations_Created')
+    CREATE INDEX IX_Violations_Created ON dbo.ModerationViolations(CreatedAt,UserId) INCLUDE(MutedUntil);
+GO
+CREATE OR ALTER VIEW dbo.vw_ChatRestrictions AS
+WITH Recent AS (
+    SELECT UserId, COUNT(*) AS Strikes, MAX(MutedUntil) AS MutedUntil
+    FROM dbo.ModerationViolations WHERE CreatedAt>DATEADD(hour,-1,SYSDATETIMEOFFSET()) GROUP BY UserId
+), Manual AS (
+    SELECT UserId,MutedUntil,ROW_NUMBER() OVER(PARTITION BY UserId ORDER BY Id DESC) AS Seq
+    FROM dbo.ModerationActions WHERE ActionName IN ('Mute','Unmute')
+)
+SELECT COALESCE(r.UserId,m.UserId) AS UserId,ISNULL(r.Strikes,0) AS Strikes,
+    CASE WHEN r.MutedUntil IS NULL OR m.MutedUntil>r.MutedUntil THEN m.MutedUntil ELSE r.MutedUntil END AS MutedUntil
+FROM Recent r FULL JOIN (SELECT UserId,MutedUntil FROM Manual WHERE Seq=1 AND MutedUntil>SYSDATETIMEOFFSET()) m ON m.UserId=r.UserId;
+GO
 PRINT N'Khởi tạo cơ sở dữ liệu OnlineChessDB hoàn tất.';
 GO
