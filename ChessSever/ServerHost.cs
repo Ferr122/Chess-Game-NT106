@@ -62,8 +62,7 @@ public static class ServerHost
         IAccountStore store = (IAccountStore?)db ?? local!;
         var accounts = new AccountService(store);
         var reset = new PasswordResetService(store, sender, log);
-        // TODO: Thành viên phụ trách luật cờ gắn lớp triển khai IChessRules tại đây.
-        IChessRules? rules = null;
+        IChessRules rules = new StandardChessRules();
         var engine = Env("CHESS_STOCKFISH_PATH");
         var games = new GameCoordinator(rules, options.ReadyTimeout, log, db, engine: engine);
         var ai = new ChessAI(Env("OPENAI_API_KEY"), Env("CHESS_OPENAI_MODEL") ?? "gpt-4.1-mini");

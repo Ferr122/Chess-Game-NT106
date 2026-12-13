@@ -71,7 +71,7 @@ internal sealed class GameRoom(ClientSession? white, ClientSession? black, IChes
         StopClock();
         if (Practice) _history.Push(Position);
         Position = outcome.Position;
-        string uci = request.From + request.To + request.Promotion?.ToLowerInvariant();
+        string uci = outcome.Uci ?? request.From + request.To + request.Promotion?.ToLowerInvariant();
         Moves.Add(new(Position.Ply, uci, outcome.San ?? uci, Position.Board));
         _legal = rules.LegalMoves(Position);
         DrawOfferedBy = null;

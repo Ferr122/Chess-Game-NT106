@@ -66,7 +66,7 @@ public sealed partial class GameCoordinator
         lock (room.Gate)
         {
             ValidatePracticeLocked(room, player, request.Version);
-            if (!RequireRules().TryMove(room.Position, move[..2], move[2..4], move[4..], room.Moves).Accepted)
+            if (!RequireRules().TryMove(room.Position, move[..2], move[2..4], move[4..]).Accepted)
                 throw new ServiceException("NO_HINT", "Không tìm được nước đi hợp lệ.");
             return new(move);
         }

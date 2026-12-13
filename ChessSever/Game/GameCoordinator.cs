@@ -377,7 +377,7 @@ public sealed partial class GameCoordinator(IChessRules? rules, TimeSpan readyTi
 
     private void ApplyMoveLocked(GameRoom room, MoveRequest request, string sessionId)
     {
-        MoveOutcome outcome = RequireRules().TryMove(room.Position, request.From, request.To, request.Promotion, room.Moves);
+        MoveOutcome outcome = RequireRules().TryMove(room.Position, request.From, request.To, request.Promotion);
         if (!outcome.Accepted) throw new ServiceException("INVALID_MOVE", outcome.Error ?? "Nước đi không hợp lệ.");
         room.Record(request, outcome);
         room.Version++;

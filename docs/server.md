@@ -16,7 +16,7 @@
 - Mỗi client có một vòng nhận và một vòng gửi, hàng đợi tối đa 32 thông điệp/128 KiB, phần thân mỗi thông điệp tối đa 16 KiB. Hàng đợi đầy đóng client nhận chậm, không bỏ âm thầm nước đi.
 - Header/body gửi dở có hạn chờ 10 giây sau byte đầu tiên; mỗi thao tác ghi có hạn chờ 5 giây.
 
-Phần thi đấu và luyện tập ở trên cần một lớp thực hiện `IChessRules`. Khi `rules` còn là `null`, máy chủ báo `RULES_UNAVAILABLE` trước khi đưa người chơi vào hàng đợi hoặc tạo phòng. Các chức năng tài khoản, sảnh, lịch sử và quản lý vẫn hoạt động. Khi chưa cấu hình SQL, `FileAccountStore` lưu tài khoản cục bộ cho một tiến trình, lịch sử ở trong RAM và Elo mặc định là 1200.
+Máy chủ dùng `StandardChessRules` với `Hello.rulesMode` là `Standard`. Khi chưa cấu hình SQL, `FileAccountStore` lưu tài khoản cục bộ cho một tiến trình, lịch sử ở trong RAM và Elo mặc định là 1200.
 
 ## Bật SQL Server
 
@@ -29,7 +29,7 @@ $env:CHESS_SQL_CONNECTION='Server=localhost;Database=OnlineChessDB;Integrated Se
 
 Script gán `ranked` cho ván cũ. SQL chỉ cập nhật Elo cho ván xếp hạng đã kết thúc. Bảng `dbo.PracticeGames` lưu riêng biên bản, màu quân, độ khó, kết quả và phân tích của ván luyện tập theo tài khoản. Ván này không thay đổi thành tích thi đấu.
 
-Đặt `CHESS_STOCKFISH_PATH` trỏ đến tệp thực thi Stockfish trước khi chạy máy chủ để phân tích ván đã lưu. Sau khi tích hợp luật cờ, Stockfish cũng cung cấp gợi ý và bốn mức chơi với `Skill Level` lần lượt là 0, 5, 12 và 20. Máy chủ bỏ kết quả cũ nếu người chơi đã đi lại hoặc ván đã kết thúc.
+Đặt `CHESS_STOCKFISH_PATH` trỏ đến tệp thực thi Stockfish trước khi chạy máy chủ để phân tích ván đã lưu. Stockfish cũng cung cấp gợi ý và bốn mức chơi với `Skill Level` lần lượt là 0, 5, 12 và 20. Máy chủ bỏ kết quả cũ nếu người chơi đã đi lại hoặc ván đã kết thúc.
 
 ## Chạy nhanh
 
@@ -110,6 +110,6 @@ Không tự động thêm chứng chỉ vào trust store hoặc tắt xác thự
 | `MoveOutcome` | Trả `Accepted`, vị trí mới, `San` và lỗi nếu có. Khi ván kết thúc, trả `EndReason` và `WinnerColor` (`white`, `black` hoặc `null` nếu hòa). |
 | `Shared.Networking.ChessConnection` | Một vòng đọc, ghép phản hồi qua `requestId`, tự trả lời heartbeat; gắn event handler rồi gọi `Start()` một lần. |
 
-Viết lớp thực hiện `IChessRules` trong `ChessSever/Game`, sau đó thay `IChessRules? rules = null` trong `ChessSever/ServerHost.cs` bằng đối tượng vừa tạo. Một đối tượng dùng chung cho nhiều ván. `TryMove` nhận vị trí và lịch sử trước nước đi để xét cả các trường hợp hòa. Trả vị trí mới, giữ nguyên dữ liệu đầu vào vì chức năng gợi ý cũng gọi phương thức này. `CanMate` cho biết bên còn giờ có khả năng chiếu hết hay không. Máy chủ quản lý đồng hồ, thứ tự lượt, lịch sử, đề nghị hòa và kết nối.
+`ChessSever/ServerHost.cs` khởi tạo `StandardChessRules`. Lớp này đổi tọa độ giữa `ChessBoard.Grid[0,0]` (a8) và `ChessPosition.Board[0]` (a1). `TryMove` đi trên bản sao của thế cờ để kiểm tra gợi ý và đi lại mà vẫn giữ đúng lịch sử lặp, bộ đếm 50 nước và quyền nhập thành. `CanMate` cho biết bên còn giờ có khả năng chiếu hết hay không. Máy chủ quản lý đồng hồ, thứ tự lượt, lịch sử, đề nghị hòa và kết nối.
 
 `GameCoordinator` giữ ván đang chơi trong RAM. SQL lưu các ván đã kết thúc để có thể xem lại sau khi khởi động máy chủ. Client áp dụng trạng thái từ sự kiện `MoveApplied` một lần. Nếu hết hạn chờ một yêu cầu, kiểm tra trạng thái trước khi thử lại thao tác thay đổi trận.

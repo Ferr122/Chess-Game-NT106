@@ -2,7 +2,7 @@
 
 Đồ án Lập trình Mạng Căn bản sử dụng C# .NET 10, Windows Forms, TCP và SQL Server. Máy chủ quản lý tài khoản, kết nối, phòng đấu, đồng hồ và lịch sử. Các ứng dụng dùng chung giao thức trong `Shared`.
 
-**Phần luật cờ đang chờ thành viên phụ trách triển khai.** Có thể chạy máy chủ, đăng nhập, trò chuyện ở sảnh, xem bảng xếp hạng, xem lại ván đã lưu và quản lý người chơi. Khi chưa có bộ luật, máy chủ từ chối tạo ván, ghép trận và luyện tập. Danh sách xem trực tiếp sẽ trống.
+Máy chủ dùng `ChessGameLogic` để kiểm tra nước đi, chiếu, chiếu hết và các trường hợp hòa. Hai người chơi có thể đăng nhập bằng hai tài khoản, chọn cùng loại trận, bấm **Tìm đối thủ** và xác nhận **Sẵn sàng** để bắt đầu.
 
 ## Chạy trên Windows
 
@@ -31,14 +31,15 @@ dotnet run --project ChessClient -c Release
 |---|---|
 | `ChessClient` | Giao diện đăng nhập, sảnh, bàn cờ, xem trực tiếp, xem lại và xuất PGN |
 | `ChessSever` | Máy chủ TCP, tài khoản, quản lý ván, khôi phục kết nối, lưu dữ liệu và tích hợp Stockfish |
+| `ChessGameLogic` | Luật di chuyển quân, nhập thành, bắt tốt qua đường, phong cấp và kết quả ván cờ |
 | `ChessDashboard` | Theo dõi kết nối, người chơi, ván đấu, nhật ký và xử lý vi phạm tại máy chủ |
 | `Shared` | Kiểu dữ liệu, đóng gói thông điệp và kết nối TCP |
 | `DataBase` | Script `MainDataBase.sql` cho SQL Server |
 
 ## Tích hợp luật cờ
 
-Thành viên phụ trách viết lớp thực hiện [IChessRules](ChessSever/Game/IChessRules.cs) rồi gắn đối tượng vào biến `rules` trong [ServerHost.cs](ChessSever/ServerHost.cs). Cả hai cách khởi động máy chủ đều dùng điểm tích hợp này. Xem [hợp đồng xử lý nước đi](docs/server.md#điểm-ghép-cho-đồng-đội) và [giao thức TCP](docs/protocol.md).
+[StandardChessRules](ChessSever/Game/StandardChessRules.cs) chuyển đổi giữa bàn cờ của [ChessBoard](ChessGameLogic/ChessBoard.cs) và [giao thức TCP](docs/protocol.md). Cả máy chủ dòng lệnh và bảng quản lý đều dùng bộ luật này qua [ServerHost.cs](ChessSever/ServerHost.cs).
 
-Sau khi tích hợp, mỗi bên có **10 phút, không cộng giây**. Chọn **Xếp hạng** để ghép theo Elo, **Giải trí** để chơi không tính điểm hoặc **Tạo phòng** để chia sẻ mã riêng trong 5 phút. **Chơi với máy** cần Stockfish trên máy chủ và hỗ trợ bốn mức độ khó, gợi ý và đi lại.
+Mỗi bên có **10 phút, không cộng giây**. Chọn **Xếp hạng** để ghép theo Elo, **Giải trí** để chơi không tính điểm hoặc **Tạo phòng** để chia sẻ mã riêng trong 5 phút. **Chơi với máy** cần Stockfish trên máy chủ và hỗ trợ bốn mức độ khó, gợi ý và đi lại.
 
 Trong sảnh, chọn **Xem trực tiếp** rồi **Xem ván đã chọn**. Danh sách hiển thị tên, Elo, đồng hồ và số người xem của các ván xếp hạng và giải trí đang chơi. Người xem có thể đổi góc nhìn, theo dõi nước đi, nhận kết quả và rời bàn. Phòng riêng, ván luyện tập và trò chuyện trong trận được giữ kín.
