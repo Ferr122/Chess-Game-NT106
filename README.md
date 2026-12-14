@@ -2,17 +2,13 @@
 
 Chơi cờ 10 phút, mời bạn đấu riêng hoặc luyện tập với Stockfish. Đồ án **Lập trình Mạng Căn bản (NT106)** viết bằng C# và .NET 10, dùng Windows Forms và TCP/TLS.
 
-**[Tải bản chơi Windows x64](https://github.com/Ferr122/Chess-Game-NT106/releases/latest/download/NT106Chess-client-win-x64.zip)** · [Báo cáo PDF](docs/bao-cao/Bao_Cao_Cuoi_Ky_NT106.pdf) · [Slide](docs/bao-cao/02_Co_vua_truc_tuyen_Nhom_10.pdf) · [Kịch bản demo 15 phút](docs/bao-cao/01_Kich_ban_Nhom_10_15_phut.pdf) · [Tất cả gói phát hành](https://github.com/Ferr122/Chess-Game-NT106/releases/latest)
+**[Tải bản chơi Windows x64](https://github.com/Ferr122/Chess-Game-NT106/releases/latest/download/NT106Chess-client-win-x64.zip)** · [Báo cáo, slide và kịch bản demo (ZIP)](https://github.com/Ferr122/Chess-Game-NT106/releases/download/v1.0.1/NT106Chess-docs.zip) · [Bản phát hành](https://github.com/Ferr122/Chess-Game-NT106/releases/latest)
 
 ## Chơi trên máy chủ Azure của nhóm
 
 1. **Giải nén** toàn bộ gói client rồi mở `ChessClient.exe`. Giữ `server.json` cạnh ứng dụng để tự kết nối qua TLS. Gói đã kèm .NET Runtime.
 2. **Đăng nhập** hoặc chọn **Tạo tài khoản → Gửi mã**. Nhập mã 6 chữ số từ email trước khi hết hạn sau 5 phút. Bạn có thể xin mã mới sau 60 giây.
 3. **Chơi với máy**, tìm đối thủ ở sảnh hoặc [mời bạn đấu riêng](#mời-bạn-bè-chơi-và-giữ-nguyên-elo). Chỉ ván xếp hạng làm thay đổi Elo.
-
-| Xem nước đi của tốt đen ở e7 | Đặt trước e7 → e5 → e4 |
-|---|---|
-| ![Hai ô đích e6 và e5](assets/dots.png) | ![Hai dấu xanh cho hai nước đang chờ](assets/premove.png) |
 
 Trong lượt đối thủ, bạn có thể đặt trước nhiều nước. Mỗi khi đến lượt, ứng dụng thực hiện một nước theo thứ tự. Nhấn **Esc** để hủy cả chuỗi. Nếu một nước mất hiệu lực, ứng dụng tự hủy các nước còn lại.
 
@@ -44,11 +40,9 @@ Khi bật OpenAI Moderation, máy chủ gửi nội dung tin nhắn vượt qua 
 
 ## Kiến trúc và giao thức TCP
 
-![Hai máy kết nối ChessSever qua TCP/TLS. Máy chủ kiểm tra luật, quản lý đồng hồ và tích hợp SQL, Stockfish, email.](assets/architecture.png)
-
 Mỗi client duy trì một kết nối. [PacketCodec](Shared/Protocol/PacketCodec.cs) đọc 4 byte độ dài theo thứ tự big-endian, rồi đọc đủ số byte JSON UTF-8 đã khai báo, tối đa 16 KiB. [ChessConnection](Shared/Networking/ChessConnection.cs) ghép phản hồi theo `requestId` và xử lý các sự kiện do máy chủ chủ động gửi.
 
-Ví dụ, khi Trắng đi `e2 → e4`, client gửi `Move` kèm `expectedVersion`. Máy chủ kiểm tra phiên bản, lượt và luật cờ, sau đó phát `MoveApplied` cho cả hai bên. Khi đường truyền gián đoạn, máy chủ giữ chỗ 30 giây kể từ lúc phát hiện mất kết nối. Client dùng `Resume` để nhận các nước còn thiếu và đồng bộ đồng hồ. Xem [luồng xử lý một nước đi](docs/protocol.md#từ-e2-đến-e4).
+Ví dụ, khi Trắng đi `e2 → e4`, client gửi `Move` kèm `expectedVersion`. Máy chủ kiểm tra phiên bản, lượt và luật cờ, sau đó phát `MoveApplied` cho cả hai bên. Khi đường truyền gián đoạn, máy chủ giữ chỗ 30 giây kể từ lúc phát hiện mất kết nối. Client dùng `Resume` để nhận các nước còn thiếu và đồng bộ đồng hồ.
 
 ## Chạy từ mã nguồn trên Windows
 
@@ -58,10 +52,10 @@ Cài [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) và mở P
 
 ```powershell
 dotnet build OnlineChess.slnx -c Release
-dotnet run --project ChessDashboard -c Release --no-build -- --demo-mail
+dotnet run --project ChessSever -c Release --no-build -- --demo-mail
 ```
 
-`ChessDashboard` tự khởi động máy chủ tại `127.0.0.1:9000`. Để chạy máy chủ bằng dòng lệnh, thay lệnh thứ hai bằng `dotnet run --project ChessSever -c Release --no-build -- --demo-mail`.
+Máy chủ lắng nghe tại `127.0.0.1:9000`. Giữ cửa sổ PowerShell này mở trong lúc chơi.
 
 ### 2. Mở hai ứng dụng người chơi
 
@@ -84,26 +78,13 @@ Chạy `dotnet run --project Chess.Tests -c Release` từ thư mục gốc. Bộ
 
 Ngày 15/12/2026, cả **35/35** bài đều đạt với .NET SDK 10.0.401, SQL Server Express và Stockfish 19. Bộ kiểm thử dùng SMTP cục bộ và phản hồi OpenAI mô phỏng. Trên Azure, nhóm đã đối chiếu chứng chỉ, kết nối qua TLS 1.3, nhận `Hello` với `mailMode=Smtp` và nhận `OK` cho `Ping`.
 
-## Máy chủ và tài liệu
-
-- [Giao thức TCP](docs/protocol.md) · [Triển khai Azure](docs/server.md#triển-khai-azure-windows-vm) · [Cập nhật dịch vụ](docs/server.md#cập-nhật-dịch-vụ-và-phát-hành-client)
-- [SQL Server](docs/server.md#bật-sql-server) · [SMTP](docs/server.md#gửi-mã-qua-email-thật) · [Stockfish và kiểm duyệt chat](docs/server.md#stockfish-19-và-kiểm-duyệt-chat-trên-azure)
-- [Báo cáo, PowerPoint có ghi chú và kịch bản thuyết trình](docs/bao-cao/) · [Tải bộ tài liệu ZIP](https://github.com/Ferr122/Chess-Game-NT106/releases/latest/download/NT106Chess-docs.zip)
-
-<details>
-<summary>Cấu trúc dự án</summary>
+## Cấu trúc dự án
 
 | Thư mục | Chức năng |
 |---|---|
 | [ChessClient](ChessClient/) | Giao diện đăng nhập, sảnh, bàn cờ và hồ sơ người chơi. |
 | [ChessSever](ChessSever/) | Máy chủ TCP, quản lý tài khoản, phòng đấu, đồng hồ và kết nối lại. |
 | [ChessGameLogic](ChessGameLogic/) | Luật di chuyển quân, nhập thành, bắt tốt qua đường, phong cấp và xác định kết quả. |
-| [ChessDashboard](ChessDashboard/) | Bảng quản lý kết nối, người chơi, ván đấu, nhật ký và vi phạm. |
-| [Shared](Shared/) | Kiểu dữ liệu và [giao thức TCP](docs/protocol.md) dùng chung giữa ứng dụng và máy chủ. |
+| [Shared](Shared/) | Kiểu dữ liệu và giao thức TCP dùng chung giữa ứng dụng và máy chủ. |
 | [DataBase](DataBase/) | Tập lệnh tạo và cập nhật cơ sở dữ liệu SQL Server. |
-| [scripts](scripts/) | Đóng gói, tạo chứng chỉ và cài các thành phần trên Azure. |
 | [Chess.Tests](Chess.Tests/) | Kiểm thử luật cờ, TCP, email, lưu trữ và luyện tập. |
-| [assets](assets/) | Sơ đồ kiến trúc, ảnh giao diện và cấu hình kết nối công khai để đóng gói client. |
-| [docs](docs/) | Giao thức, triển khai, báo cáo cuối kỳ, slide và kịch bản demo. |
-
-</details>
