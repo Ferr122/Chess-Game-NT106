@@ -1,22 +1,22 @@
-# Cờ vua trực tuyến – NT106 | Nhóm 10
+# Cờ vua trực tuyến - NT106 | Nhóm 10
 
-Chơi cờ 10 phút, mời bạn đấu riêng hoặc luyện tập với Stockfish. Đồ án **Lập trình Mạng Căn bản (NT106)** viết bằng C# và .NET 10, dùng Windows Forms và TCP/TLS.
+Đồ án môn lập trình mạng cơ bản - NT.106 được nhóm 10 thực hiện với cơ chế Client - Server cơ bản gồm giao diện để user có thể thao tác, kết bạn, chơi game,... và server quản lí các client và kiểm duyệt - xử lí các request của Client.  
 
-**[Tải bản chơi Windows x64](https://github.com/Ferr122/Chess-Game-NT106/releases/latest/download/NT106Chess-client-win-x64.zip)** · [Báo cáo, slide và kịch bản demo (ZIP)](https://github.com/Ferr122/Chess-Game-NT106/releases/download/v1.0.1/NT106Chess-docs.zip) · [Bản phát hành](https://github.com/Ferr122/Chess-Game-NT106/releases/latest)
+**[Tải bản chơi Windows x64](https://github.com/Ferr122/Chess-Game-NT106/releases/download/v1.0.1/NT106Chess-docs.zip) · [Bản phát hành](https://github.com/Ferr122/Chess-Game-NT106/releases/latest)
 
 ## Chơi trên máy chủ Azure của nhóm
 
-1. **Giải nén** toàn bộ gói client rồi mở `ChessClient.exe`. Giữ `server.json` cạnh ứng dụng để tự kết nối qua TLS. Gói đã kèm .NET Runtime.
-2. **Đăng nhập** hoặc chọn **Tạo tài khoản → Gửi mã**. Nhập mã 6 chữ số từ email trước khi hết hạn sau 5 phút. Bạn có thể xin mã mới sau 60 giây.
-3. **Chơi với máy**, tìm đối thủ ở sảnh hoặc [mời bạn đấu riêng](#mời-bạn-bè-chơi-và-giữ-nguyên-elo). Chỉ ván xếp hạng làm thay đổi Elo.
+1. **Giải nén** toàn bộ gói client rồi chạy `ChessClient.exe`. 
+2. **Đăng nhập** hoặc chọn **Tạo tài khoản** sau đó nhập mã được gửi về từ email đã đăng kí. Nhập mã gồm 6 chữ số từ email trước khi hết hạn sau 5 phút. User có thể xin mã mới sau 60 giây.
+3. **Practing to beat Magnus**, tìm đối thủ ở sảnh hoặc [mời bạn đấu riêng](#mời-bạn-bè-chơi-và-giữ-nguyên-elo). 
 
-Trong lượt đối thủ, bạn có thể đặt trước nhiều nước. Mỗi khi đến lượt, ứng dụng thực hiện một nước theo thứ tự. Nhấn **Esc** để hủy cả chuỗi. Nếu một nước mất hiệu lực, ứng dụng tự hủy các nước còn lại.
+Trong lượt đối thủ, bạn có thể premove trước các nước đi. Mỗi khi đến lượt, ứng dụng sẽ thực hiện các nước theo thứ tự đã premove. Nhấn **Esc** để hủy cả chuỗi. Nếu một nước mất hiệu lực (khi bị ăn mất quân hoặc khi bị chặn hoặc khi bị chiếu), server sẽ xử lý bằng cách tự hủy các nước còn lại.
 
 ### Mời bạn bè chơi và giữ nguyên Elo
 
-1. Mở **Bạn bè → Tìm kiếm** để kết bạn. Người nhận xác nhận trong **Lời mời**.
+1. Mở **Bạn bè vào thanh Tìm kiếm** để kết bạn. Người nhận lời mời xác nhận trong **Lời mời**.
 2. Bấm **Mời chơi** cạnh tên người bạn đang trực tuyến. Lời mời có hiệu lực 5 phút.
-3. Khi người nhận chọn **Đồng ý**, cả hai bấm **Sẵn sàng**. Ván riêng và các ván tái đấu đều giữ nguyên Elo, kết quả lưu trong **Ván đã chơi**.
+3. Khi người nhận chọn **Đồng ý** và cả hai đều bấm **Sẵn sàng**. Ván riêng và các ván tái đấu đều giữ nguyên Elo, kết quả vẫn được lưu trong **Ván đã chơi**.
 
 Bạn cũng có thể chọn **Tạo phòng** và gửi mã để người khác **Vào phòng** trong vòng 5 phút.
 
@@ -32,9 +32,9 @@ Bạn cũng có thể chọn **Tạo phòng** và gửi mã để người khác
 
 ## Tính năng chính
 
-- **Thi đấu** – Ghép trận theo Elo hoặc chơi giải trí. Mỗi bên có 10 phút, không cộng giây. Có thể trò chuyện, đề nghị hòa, đầu hàng hoặc kết nối lại khi mất mạng.
-- **Theo dõi và xem lại** – Xem trực tiếp các ván xếp hạng và giải trí, xem lại lịch sử nước đi và xuất biên bản PGN.
-- **Luyện tập** – Chơi với Stockfish ở 4 mức độ khó, xin gợi ý, đi lại và phân tích ván cờ.
+- **Thi đấu** - Ghép trận theo Elo. Mỗi bên có 10 phút, không cộng giây mỗi move. Có thể chatting trong quá trình chơi, cầu hòa, đầu hàng.
+- **Theo dõi và xem lại** - Xem trực tiếp các ván xếp hạng hoặc giải trí, xem lại lịch sử nước đi, phân tích các nước đi và có thể xuất biên bản PGN.
+- **Luyện tập** - Chơi với Stockfish ở 4 mức độ khó, xin gợi ý, đi lại và phân tích ván cờ.
 
 Khi bật OpenAI Moderation, máy chủ gửi nội dung tin nhắn vượt qua bộ lọc cục bộ tới OpenAI để kiểm duyệt.
 
@@ -42,41 +42,13 @@ Khi bật OpenAI Moderation, máy chủ gửi nội dung tin nhắn vượt qua 
 
 Mỗi client duy trì một kết nối. [PacketCodec](Shared/Protocol/PacketCodec.cs) đọc 4 byte độ dài theo thứ tự big-endian, rồi đọc đủ số byte JSON UTF-8 đã khai báo, tối đa 16 KiB. [ChessConnection](Shared/Networking/ChessConnection.cs) ghép phản hồi theo `requestId` và xử lý các sự kiện do máy chủ chủ động gửi.
 
-Ví dụ, khi Trắng đi `e2 → e4`, client gửi `Move` kèm `expectedVersion`. Máy chủ kiểm tra phiên bản, lượt và luật cờ, sau đó phát `MoveApplied` cho cả hai bên. Khi đường truyền gián đoạn, máy chủ giữ chỗ 30 giây kể từ lúc phát hiện mất kết nối. Client dùng `Resume` để nhận các nước còn thiếu và đồng bộ đồng hồ.
-
-## Chạy từ mã nguồn trên Windows
-
-Cài [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) và mở PowerShell tại thư mục gốc của dự án. Bạn có thể chơi thử với hai tài khoản trên cùng một máy mà không cần cài SQL Server hoặc Stockfish.
-
-### 1. Khởi động máy chủ
-
-```powershell
-dotnet build OnlineChess.slnx -c Release
-dotnet run --project ChessSever -c Release --no-build -- --demo-mail
-```
-
-Máy chủ lắng nghe tại `127.0.0.1:9000`. Giữ cửa sổ PowerShell này mở trong lúc chơi.
-
-### 2. Mở hai ứng dụng người chơi
-
-Mở thêm hai cửa sổ PowerShell tại thư mục gốc và chạy lệnh sau trong mỗi cửa sổ.
-
-```powershell
-dotnet run --project ChessClient -c Release --no-build
-```
-
-### 3. Bắt đầu ván đấu
-
-1. Trong **Cài đặt kết nối**, nhập địa chỉ `127.0.0.1`, cổng `9000` và bỏ chọn TLS.
-2. Đăng ký hai tài khoản khác nhau. Bấm **Gửi mã**, mở thư `.eml` tương ứng trong `%LOCALAPPDATA%\NT106Chess\mail` khi chạy demo và nhập 6 chữ số để hoàn tất đăng ký. Đăng nhập mỗi tài khoản trên một ứng dụng.
-3. Cả hai cùng chọn **Giải trí** và bấm **Tìm đối thủ**.
-4. Khi ghép trận thành công, cả hai bấm **Sẵn sàng** để bắt đầu.
+Ví dụ, khi Trắng đi `e2 → e4`, client gửi `Move` kèm `expectedVersion`. Máy chủ kiểm tra ván đấu có tồn tại không, session có tồn tại không, version thứ mấy, lượt và gọi module luật lên, nếu duyệt ok hết thì sau đó sẽ phát `MoveApplied` cho cả hai bên. Khi đường truyền gián đoạn, máy chủ giữ chỗ 30 giây kể từ lúc phát hiện mất kết nối. Client dùng `Resume` để nhận các nước còn thiếu và đồng bộ đồng hồ.
 
 ## Kiểm thử
 
-Chạy `dotnet run --project Chess.Tests -c Release` từ thư mục gốc. Bộ cơ bản gồm 33 bài. Để chạy đủ 35 bài, đặt `CHESS_STOCKFISH_PATH` đến tệp thực thi Stockfish và `CHESS_TEST_SQL` đến SQL Server cho phép tạo cơ sở dữ liệu thử. Bộ kiểm thử tạo và xóa cơ sở dữ liệu riêng theo từng lần chạy.
+Chạy `dotnet run --project Chess.Tests -c Release` từ thư mục gốc. Bộ cơ bản gồm 35 bài. Để chạy đủ 35 bài, đặt `CHESS_STOCKFISH_PATH` đến tệp thực thi Stockfish và `CHESS_TEST_SQL` đến SQL Server cho phép tạo cơ sở dữ liệu thử. Bộ kiểm thử tạo và xóa cơ sở dữ liệu riêng theo từng lần chạy.
 
-Ngày 15/12/2026, cả **35/35** bài đều đạt với .NET SDK 10.0.401, SQL Server Express và Stockfish 19. Bộ kiểm thử dùng SMTP cục bộ và phản hồi OpenAI mô phỏng. Trên Azure, nhóm đã đối chiếu chứng chỉ, kết nối qua TLS 1.3, nhận `Hello` với `mailMode=Smtp` và nhận `OK` cho `Ping`.
+Ngày 15/12/2026, cả **35/35** bài đều đạt với .NET SDK 10.0.401, SQL Server Express và Stockfish 19. Bộ kiểm thử dùng SMTP cục bộ. Trên Azure, nhóm đã đối chiếu chứng chỉ, kết nối qua TLS 1.3, nhận `Hello` với `mailMode=Smtp` và nhận `OK` cho `Ping`.
 
 ## Cấu trúc dự án
 
