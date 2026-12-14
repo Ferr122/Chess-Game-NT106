@@ -105,7 +105,16 @@ Nếu client không kết nối được, kiểm tra dịch vụ, nhật ký kh�
 
 ### Cập nhật dịch vụ và phát hành client
 
-Giải nén gói server mới vào thư mục tạm riêng. Chờ các ván đang chơi kết thúc, sao lưu cấu hình và chạy `./Install-Azure-Server.ps1 -ConfigPath 'C:\ProgramData\NT106Chess\hosting.json'` bằng PowerShell quản trị. Trình cài dừng dịch vụ trước khi chép tệp, giữ đường dẫn Stockfish đã cài riêng và khởi động lại. Kiểm tra dòng `Storage=` mới nhất trong log, đặc biệt là `Mail=Smtp` nếu cần đăng ký email. Bản client mới dùng `RequestRegistrationCode`, vì vậy cập nhật máy chủ trước khi mở đăng ký cho người chơi.
+Giải nén [gói server mới nhất](https://github.com/Ferr122/Chess-Game-NT106/releases/latest/download/NT106Chess-server-win-x64.zip) vào thư mục riêng, ví dụ `C:\Chess\Update`. Chờ các ván đang chơi kết thúc và sao lưu cấu hình. Mở PowerShell với quyền quản trị trong thư mục vừa giải nén. Trình cài dừng dịch vụ trước khi chép tệp, giữ đường dẫn Stockfish đã cài riêng và khởi động lại.
+
+```powershell
+.\Install-Azure-Server.ps1 -ConfigPath 'C:\ProgramData\NT106Chess\hosting.json'
+Get-Service NT106Chess
+Select-String -Path 'C:\ProgramData\NT106Chess\Logs\server.log' -SimpleMatch 'Storage=' |
+    Select-Object -Last 1
+```
+
+Nếu bộ cài v1.0.0 dừng ở bước cấu hình tài khoản dịch vụ trên PowerShell 5.1, chạy lại các lệnh trên từ gói v1.0.1 trở lên với `hosting.json` hiện có. Khi chỉ đổi cấu hình SMTP, chờ các ván kết thúc rồi chạy `Restart-Service NT106Chess` để nạp lại cấu hình.
 
 Khi đẩy thẻ phiên bản dạng `v*`, [GitHub Actions](../.github/workflows/release.yml) build, chạy bộ kiểm thử cơ bản và tạo GitHub Release. Kiểm tra [cấu hình client công khai](../assets/azure-client.json) trước khi gắn thẻ. Các gói client, server, tài liệu và tệp kiểm tra SHA-256 xuất hiện trong mục Assets. Gắn thẻ mã nguồn không cập nhật dịch vụ trên VM.
 
@@ -113,7 +122,7 @@ Khi đẩy thẻ phiên bản dạng `v*`, [GitHub Actions](../.github/workflows
 
 Dịch vụ đọc `C:\ProgramData\NT106Chess\hosting.json` lúc khởi động. [ServerHost](../ChessSever/ServerHost.cs) ưu tiên biến môi trường của tiến trình khi trùng tên với trường trong JSON. `server.json` phía client chỉ chứa `host`, `port` và `certificateSha256` khi ghim chứng chỉ. Khóa API, mật khẩu và tệp PFX nằm phía máy chủ.
 
-Ở lần kiểm tra trên Azure, dịch vụ báo `Storage=ChessDatabase Rules=Standard Mail=Disabled Stockfish=True Moderation=True Coach=False`. Client hoàn tất bắt tay TLS 1.3, nhận `Hello` và nhận phản hồi `OK` cho `Ping`. Phép thử này xác nhận đường truyền và giao thức. Để kiểm tra một ván hoàn chỉnh, thực hiện [kịch bản mời bạn đấu riêng](#demo-khi-thuyết-trình).
+Ngày 15/12/2026, máy chủ Azure của nhóm phản hồi `Hello` với `rulesMode=Standard`, `mailMode=Smtp` và trả `OK` cho `Ping` qua TLS 1.3. Client đã đối chiếu dấu vân tay SHA-256 với `server.json`. Để kiểm tra thư đến hộp thư, bấm **Gửi mã** trong màn hình đăng ký và đối chiếu với [nhật ký SMTP](#gửi-mã-qua-email-thật). Để kiểm tra một ván hoàn chỉnh, thực hiện [kịch bản mời bạn đấu riêng](#demo-khi-thuyết-trình).
 
 ### Stockfish 19 và kiểm duyệt chat trên Azure
 

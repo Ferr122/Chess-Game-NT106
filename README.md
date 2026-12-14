@@ -1,16 +1,28 @@
 # Cờ vua trực tuyến – NT106 | Nhóm 10
 
-Đồ án môn **Lập trình Mạng Căn bản (NT106)** sử dụng C# và .NET 10. Hai ứng dụng Windows Forms kết nối tới cùng một máy chủ qua TCP. Máy chủ kiểm tra nước đi, tính giờ và gửi trạng thái bàn cờ cho cả hai người chơi.
+Chơi cờ 10 phút, mời bạn đấu riêng hoặc luyện tập với Stockfish. Đồ án **Lập trình Mạng Căn bản (NT106)** viết bằng C# và .NET 10, dùng Windows Forms và TCP/TLS.
 
-**[Tải client Windows x64](https://github.com/Ferr122/Chess-Game-NT106/releases/latest/download/NT106Chess-client-win-x64.zip)** · [Tất cả gói phát hành](https://github.com/Ferr122/Chess-Game-NT106/releases/latest) · [Báo cáo PDF](docs/bao-cao/Bao_Cao_Cuoi_Ky_NT106.pdf) · [PowerPoint](docs/bao-cao/02_Co_vua_truc_tuyen_Nhom_10.pptx) · [Kịch bản 15 phút và demo](docs/bao-cao/01_Kich_ban_Nhom_10_15_phut.pdf)
+**[Tải bản chơi Windows x64](https://github.com/Ferr122/Chess-Game-NT106/releases/latest/download/NT106Chess-client-win-x64.zip)** · [Báo cáo PDF](docs/bao-cao/Bao_Cao_Cuoi_Ky_NT106.pdf) · [Slide](docs/bao-cao/02_Co_vua_truc_tuyen_Nhom_10.pdf) · [Kịch bản demo 15 phút](docs/bao-cao/01_Kich_ban_Nhom_10_15_phut.pdf) · [Tất cả gói phát hành](https://github.com/Ferr122/Chess-Game-NT106/releases/latest)
 
 ## Chơi trên máy chủ Azure của nhóm
 
-1. Giải nén toàn bộ `NT106Chess-client-win-x64.zip` trên Windows x64. Giữ `server.json` cạnh `ChessClient.exe` rồi mở ứng dụng. Gói phát hành đã kèm .NET Runtime.
-2. Đăng nhập bằng tài khoản có sẵn. Khi server hỗ trợ xác nhận email và đã bật SMTP, người mới có thể bấm **Gửi mã**, nhập 6 chữ số rồi hoàn tất đăng ký. Bản phát hành tự chọn máy chủ và kiểm tra chứng chỉ TLS.
-3. Chọn **Chơi với máy** để thử Stockfish hoặc [mời bạn đấu riêng](#mời-bạn-bè-chơi-và-giữ-nguyên-elo). Muốn thử hai người trên cùng máy, mở hai cửa sổ và đăng nhập bằng hai tài khoản khác nhau.
+1. **Giải nén** toàn bộ gói client rồi mở `ChessClient.exe`. Giữ `server.json` cạnh ứng dụng để tự kết nối qua TLS. Gói đã kèm .NET Runtime.
+2. **Đăng nhập** hoặc chọn **Tạo tài khoản → Gửi mã**. Nhập mã 6 chữ số từ email trước khi hết hạn sau 5 phút. Bạn có thể xin mã mới sau 60 giây.
+3. **Chơi với máy**, tìm đối thủ ở sảnh hoặc [mời bạn đấu riêng](#mời-bạn-bè-chơi-và-giữ-nguyên-elo). Chỉ ván xếp hạng làm thay đổi Elo.
 
-**Lần kiểm tra Azure ngày 15/12/2026** ghi nhận TLS 1.3, `Hello`, `Ping` thành công và `Mail=Disabled`. Đăng ký qua mã và đặt lại mật khẩu cần triển khai server mới cùng cấu hình SMTP. Có thể [thử đủ hai luồng bằng thư demo](#chạy-từ-mã-nguồn-trên-windows). Khi bật OpenAI Moderation, máy chủ gửi nội dung tin nhắn vượt qua bộ lọc cục bộ tới OpenAI.
+| Xem nước đi của tốt đen ở e7 | Đặt trước e7 → e5 → e4 |
+|---|---|
+| ![Hai ô đích e6 và e5](assets/dots.png) | ![Hai dấu xanh cho hai nước đang chờ](assets/premove.png) |
+
+Trong lượt đối thủ, bạn có thể đặt trước nhiều nước. Mỗi khi đến lượt, ứng dụng thực hiện một nước theo thứ tự. Nhấn **Esc** để hủy cả chuỗi. Nếu một nước mất hiệu lực, ứng dụng tự hủy các nước còn lại.
+
+### Mời bạn bè chơi và giữ nguyên Elo
+
+1. Mở **Bạn bè → Tìm kiếm** để kết bạn. Người nhận xác nhận trong **Lời mời**.
+2. Bấm **Mời chơi** cạnh tên người bạn đang trực tuyến. Lời mời có hiệu lực 5 phút.
+3. Khi người nhận chọn **Đồng ý**, cả hai bấm **Sẵn sàng**. Ván riêng và các ván tái đấu đều giữ nguyên Elo, kết quả lưu trong **Ván đã chơi**.
+
+Bạn cũng có thể chọn **Tạo phòng** và gửi mã để người khác **Vào phòng** trong vòng 5 phút.
 
 ## Thành viên và phân công
 
@@ -24,11 +36,11 @@
 
 ## Tính năng chính
 
-- **Tài khoản và bạn bè** – Đăng ký, đăng nhập, đặt lại mật khẩu, đổi ảnh đại diện, kết bạn và xem thống kê cá nhân.
-- **Thi đấu trực tuyến** – Ghép trận xếp hạng theo Elo, chơi giải trí, mời bạn bè đấu riêng hoặc tạo phòng bằng mã. Chỉ ván xếp hạng làm thay đổi Elo.
-- **Trong ván đấu** – Mỗi bên có 10 phút, không cộng giây. Người chơi có thể trò chuyện, đề nghị hòa, đầu hàng hoặc kết nối lại khi mất mạng.
+- **Thi đấu** – Ghép trận theo Elo hoặc chơi giải trí. Mỗi bên có 10 phút, không cộng giây. Có thể trò chuyện, đề nghị hòa, đầu hàng hoặc kết nối lại khi mất mạng.
 - **Theo dõi và xem lại** – Xem trực tiếp các ván xếp hạng và giải trí, xem lại lịch sử nước đi và xuất biên bản PGN.
 - **Luyện tập** – Chơi với Stockfish ở 4 mức độ khó, xin gợi ý, đi lại và phân tích ván cờ.
+
+Khi bật OpenAI Moderation, máy chủ gửi nội dung tin nhắn vượt qua bộ lọc cục bộ tới OpenAI để kiểm duyệt.
 
 ## Kiến trúc và giao thức TCP
 
@@ -66,40 +78,20 @@ dotnet run --project ChessClient -c Release --no-build
 3. Cả hai cùng chọn **Giải trí** và bấm **Tìm đối thủ**.
 4. Khi ghép trận thành công, cả hai bấm **Sẵn sàng** để bắt đầu.
 
-Chọn một quân để xem chấm ở ô trống và vòng tròn quanh quân có thể bắt. Trong lượt đối thủ, bạn có thể đặt trước nhiều nước liên tiếp trên bàn cờ xem trước. Mỗi lượt của bạn, ứng dụng thực hiện một nước theo thứ tự. Nhấn **Esc** để hủy cả chuỗi. Nếu nước tiếp theo không còn hợp lệ, ứng dụng tự hủy các nước còn lại.
-
-| Chọn tốt đen ở e7 | Đặt trước e7 → e5 → e4 |
-|---|---|
-| ![Hai ô đích e6 và e5](assets/dots.png) | ![Hai dấu xanh cho hai nước đang chờ](assets/premove.png) |
-
-### Mời bạn bè chơi và giữ nguyên Elo
-
-1. Tại sảnh, mở **Bạn bè**. Nếu chưa kết bạn, vào **Tìm kiếm** để gửi yêu cầu và nhờ đối phương đồng ý trong **Lời mời**.
-2. Bấm **Mời chơi** cạnh tên người bạn đang trực tuyến hoặc trên trang cá nhân của họ. Bạn có thể **Hủy lời mời** trong lúc chờ.
-3. Người nhận chọn **Đồng ý** hoặc **Từ chối** trong vòng 5 phút. Khi đã vào phòng, cả hai bấm **Sẵn sàng**.
-
-Ván đấu và các ván **Tái đấu** đều giữ nguyên Elo của cả hai. Hai người vẫn xem được kết quả trong **Ván đã chơi**. Bạn cũng có thể chọn **Tạo phòng** và gửi mã để người khác **Vào phòng** trong vòng 5 phút.
-
 ## Kiểm thử
 
 Chạy `dotnet run --project Chess.Tests -c Release` từ thư mục gốc. Bộ cơ bản gồm 33 bài. Để chạy đủ 35 bài, đặt `CHESS_STOCKFISH_PATH` đến tệp thực thi Stockfish và `CHESS_TEST_SQL` đến SQL Server cho phép tạo cơ sở dữ liệu thử. Bộ kiểm thử tạo và xóa cơ sở dữ liệu riêng theo từng lần chạy.
 
-Lần chạy với .NET 10.0.401, SQL Server Express 2025 và Stockfish 19 đạt **35/35**. Phần gửi email dùng máy chủ SMTP thử nghiệm. Các bài gọi OpenAI dùng phản hồi mô phỏng. [Bộ tài liệu trình bày](docs/bao-cao/) gồm bản Word, PowerPoint và PDF.
+Ngày 15/12/2026, cả **35/35** bài đều đạt với .NET SDK 10.0.401, SQL Server Express và Stockfish 19. Bộ kiểm thử dùng SMTP cục bộ và phản hồi OpenAI mô phỏng. Trên Azure, nhóm đã đối chiếu chứng chỉ, kết nối qua TLS 1.3, nhận `Hello` với `mailMode=Smtp` và nhận `OK` cho `Ping`.
 
-## Cấu hình dịch vụ
+## Máy chủ và tài liệu
 
-- **SQL Server** – Khi chạy cục bộ với cấu hình mặc định, máy chủ lưu tài khoản vào tệp, giữ các ván gần đây trong bộ nhớ và hiển thị Elo 1200. Để lưu lịch sử lâu dài và cập nhật Elo xếp hạng, chạy [MainDataBase.sql](DataBase/MainDataBase.sql) rồi đặt `CHESS_SQL_CONNECTION` theo [hướng dẫn SQL Server](docs/server.md#bật-sql-server).
-- **Stockfish** – Đặt `CHESS_STOCKFISH_PATH` trỏ đến tệp thực thi Stockfish trên máy chủ để chơi với máy và phân tích ván cờ.
-- **Kiểm duyệt chat** – Bộ lọc từ cấm chạy trên máy chủ. Đặt `CHESS_MODERATION_API_KEY` để kiểm tra thêm tin nhắn qua OpenAI Moderation. Khóa này chỉ dùng cho kiểm duyệt.
-- **Email** – Đăng ký và đặt lại mật khẩu cần mã email. Với `--demo-mail`, thư nằm trong `%LOCALAPPDATA%\NT106Chess\mail`. Để gửi thư thật, xem [cấu hình SMTP](docs/server.md#gửi-mã-qua-email-thật).
+- [Giao thức TCP](docs/protocol.md) · [Triển khai Azure](docs/server.md#triển-khai-azure-windows-vm) · [Cập nhật dịch vụ](docs/server.md#cập-nhật-dịch-vụ-và-phát-hành-client)
+- [SQL Server](docs/server.md#bật-sql-server) · [SMTP](docs/server.md#gửi-mã-qua-email-thật) · [Stockfish và kiểm duyệt chat](docs/server.md#stockfish-19-và-kiểm-duyệt-chat-trên-azure)
+- [Báo cáo, PowerPoint có ghi chú và kịch bản thuyết trình](docs/bao-cao/) · [Tải bộ tài liệu ZIP](https://github.com/Ferr122/Chess-Game-NT106/releases/latest/download/NT106Chess-docs.zip)
 
-## Triển khai trên Azure
-
-[Hướng dẫn triển khai](docs/server.md#triển-khai-azure-windows-vm) trình bày cách tạo gói Windows x64, cấu hình SQL Server, tạo chứng chỉ TLS và cài dịch vụ `NT106Chess` trên VM. Khi đổi chứng chỉ hoặc địa chỉ máy chủ, hãy đóng gói lại client với thông tin mới.
-
-Sau khi dịch vụ chạy, xem [cài Stockfish 19 và bật kiểm duyệt chat](docs/server.md#stockfish-19-và-kiểm-duyệt-chat-trên-azure). Máy chủ đọc `hosting.json` khi khởi động. Người chơi chỉ nhận ZIP client.
-
-## Cấu trúc dự án
+<details>
+<summary>Cấu trúc dự án</summary>
 
 | Thư mục | Chức năng |
 |---|---|
@@ -113,3 +105,5 @@ Sau khi dịch vụ chạy, xem [cài Stockfish 19 và bật kiểm duyệt chat
 | [Chess.Tests](Chess.Tests/) | Kiểm thử luật cờ, TCP, email, lưu trữ và luyện tập. |
 | [assets](assets/) | Sơ đồ kiến trúc, ảnh giao diện và cấu hình kết nối công khai để đóng gói client. |
 | [docs](docs/) | Giao thức, triển khai, báo cáo cuối kỳ, slide và kịch bản demo. |
+
+</details>

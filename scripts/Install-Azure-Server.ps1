@@ -102,14 +102,16 @@ $arguments = '"{0}" --service --config "{1}"' -f $binary, $configDestination
 if (-not $service) {
     New-Service -Name $serviceName -DisplayName 'NT106 Chess Game Server' -Description 'TCP/TLS server for Online Chess NT106' `
         -BinaryPathName $arguments -StartupType Automatic | Out-Null
-} else {
-    & sc.exe config $serviceName "binPath= $arguments" start= auto | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Không cập nhật được cấu hình dịch vụ Windows.' }
 }
-& sc.exe config $serviceName 'obj= NT AUTHORITY\NetworkService' 'password= ' 'start= delayed-auto' | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Không cấu hình được tài khoản chạy dịch vụ Windows.' }
-& sc.exe failure $serviceName reset= 86400 actions= restart/5000/restart/30000/restart/60000 | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Không cấu hình được tự khởi động lại dịch vụ.' }
+# Windows PowerShell 5.1 and legacy argument passing strip embedded quotes.
+$scBinaryPath = $arguments
+if (-not $PSNativeCommandArgumentPassing -or $PSNativeCommandArgumentPassing -eq 'Legacy') {
+    $scBinaryPath = $arguments.Replace('"', '\"')
+}
+& sc.exe config $serviceName binPath= $scBinaryPath obj= 'NT AUTHORITY\NetworkService' start= delayed-auto
+if ($LASTEXITCODE -ne 0) { throw "Không cấu hình được dịch vụ Windows (sc.exe config, mã $LASTEXITCODE)." }
+& sc.exe failure $serviceName reset= 86400 actions= restart/5000/restart/30000/restart/60000
+if ($LASTEXITCODE -ne 0) { throw "Không cấu hình được tự khởi động lại dịch vụ (sc.exe failure, mã $LASTEXITCODE)." }
 Start-Service -Name $serviceName
 (Get-Service -Name $serviceName).WaitForStatus('Running',[TimeSpan]::FromSeconds(45))
 Write-Host 'NT106Chess service is running; startup type is Automatic.' -ForegroundColor Green
