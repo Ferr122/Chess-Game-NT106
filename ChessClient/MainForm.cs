@@ -96,7 +96,7 @@ public sealed partial class MainForm : Form
     private readonly Label _resultReasonLabel = new() { AutoSize = true, MaximumSize = new(400, 0), Anchor = AnchorStyles.None, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 10), ForeColor = Color.Silver, Text = "Lý do kết thúc", Margin = new(24, 2, 24, 14) };
 
     private readonly ListBox _moveList = new() { Dock = DockStyle.Fill, BackColor = SurfaceDark, ForeColor = Color.WhiteSmoke, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 10) };
-    private readonly RichTextBox _messages = ChatLog();
+    private readonly ChatPanel _messages = new();
     private readonly TextBox _chat = new() { Dock = DockStyle.Fill, MaxLength = 500, PlaceholderText = "Nhập tin nhắn rồi nhấn Enter", BackColor = BgDark, ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
 
     private readonly System.Windows.Forms.Timer _clockTimer = new() { Interval = 200 };
@@ -151,6 +151,7 @@ public sealed partial class MainForm : Form
         BuildAuthView();
         BuildLobbyView();
         BuildGameView();
+        SetupSocial();
 
         Controls.Add(_gameView);
         Controls.Add(_lobbyView);
@@ -167,14 +168,34 @@ public sealed partial class MainForm : Form
         FormClosing += OnClosing;
     }
 
+    private sealed class LoginArtPanel : Panel
+    {
+        public LoginArtPanel()
+        {
+            DoubleBuffered = true;
+            ResizeRedraw = true;
+        }
+    }
+
     private void BuildAuthView()
     {
         var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new(0) };
         split.ColumnStyles.Add(new(SizeType.Percent, 55));
         split.ColumnStyles.Add(new(SizeType.Percent, 45));
 
-        var artPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(30, 28, 26) };
-        artPanel.Resize += (_, _) => artPanel.Invalidate();
+        var artPanel = new LoginArtPanel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(30, 28, 26) };
+        var badgeClock = new System.Diagnostics.Stopwatch();
+        var badgeTimer = new System.Windows.Forms.Timer { Interval = 16 };
+        Rectangle badgeStrip = Rectangle.Empty;
+        void UpdateBadgeTimer()
+        {
+            badgeTimer.Enabled = artPanel.Visible && WindowState != FormWindowState.Minimized;
+            if (badgeTimer.Enabled) badgeClock.Start(); else badgeClock.Stop();
+        }
+        badgeTimer.Tick += (_, _) => { if (!badgeStrip.IsEmpty) artPanel.Invalidate(badgeStrip); };
+        artPanel.VisibleChanged += (_, _) => UpdateBadgeTimer();
+        Resize += (_, _) => UpdateBadgeTimer();
+        artPanel.Disposed += (_, _) => badgeTimer.Dispose();
         artPanel.Paint += (_, e) =>
         {
             var g = e.Graphics;
@@ -186,6 +207,18 @@ public sealed partial class MainForm : Form
             int boardSize = tile * 6;
             int boardX = (artPanel.Width - boardSize) / 2;
             int startY = Math.Max(8, (artPanel.Height - boardSize - (int)(160 * scale)) / 2);
+
+            using var badgeFont = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+            using var rookBrush = new SolidBrush(AccentGreen);
+            const string badgeText = "Xếp hạng   •   Phòng riêng   •   Phân tích ván cờ";
+            void DrawBadge()
+            {
+                float center = (artPanel.Width - g.MeasureString(badgeText, badgeFont).Width) / 2f;
+                float travel = Math.Clamp(center - 16 * scale, 0, 72 * scale);
+                float offset = travel * (float)Math.Sin(badgeClock.Elapsed.TotalSeconds * Math.Tau / 8);
+                g.DrawString(badgeText, badgeFont, rookBrush, center + offset, badgeStrip.Top + 2);
+            }
+            if (badgeStrip.Contains(e.ClipRectangle)) { DrawBadge(); return; }
 
             for (int r = 0; r < 6; r++)
                 for (int c = 0; c < 6; c++)
@@ -202,16 +235,13 @@ public sealed partial class MainForm : Form
             using var shadowBrush = new SolidBrush(Color.FromArgb(140, 0, 0, 0));
             g.DrawString("♜", pieceFont, shadowBrush, rookX + 5, rookY + 6);
 
-            using var rookBrush = new SolidBrush(AccentGreen);
             g.DrawString("♜", pieceFont, rookBrush, rookX, rookY);
 
             using var brandFont = new Font("Segoe UI", 22, FontStyle.Bold);
             using var subFont = new Font("Segoe UI", 11);
-            using var badgeFont = new Font("Segoe UI", 9.5f, FontStyle.Bold);
 
             string titleText = "CỜ VUA - NT106";
             string subText = "Chơi cùng bạn bè hoặc luyện tập với máy";
-            string badgeText = "Xếp hạng   •   Phòng riêng   •   Phân tích ván cờ";
 
             float y1 = startY + boardSize + 28;
             SizeF titleSize = g.MeasureString(titleText, brandFont);
@@ -222,8 +252,8 @@ public sealed partial class MainForm : Form
             g.DrawString(subText, subFont, Brushes.Silver, (artPanel.Width - subSize.Width) / 2f, y2);
 
             float y3 = y2 + subSize.Height + 14;
-            SizeF badgeSize = g.MeasureString(badgeText, badgeFont);
-            g.DrawString(badgeText, badgeFont, rookBrush, (artPanel.Width - badgeSize.Width) / 2f, y3);
+            badgeStrip = new Rectangle(0, (int)y3 - 2, artPanel.Width, (int)Math.Ceiling(badgeFont.GetHeight(g)) + 6);
+            DrawBadge();
         };
 
         var rightWrapper = new Panel { Dock = DockStyle.Fill, BackColor = BgDark };
@@ -348,8 +378,8 @@ public sealed partial class MainForm : Form
         layout.ColumnStyles.Add(new(SizeType.Absolute, 230));
         layout.ColumnStyles.Add(new(SizeType.Percent, 100));
 
-        var sidebar = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(30, 28, 26), Padding = new(14, 20, 14, 16) };
-        var sideStack = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, Dock = DockStyle.Fill, WrapContents = false, Margin = new(0) };
+        var sidebar = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(30, 28, 26), Padding = new(12, 12, 10, 8) };
+        var sideStack = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true, Margin = new(0) };
 
         var logo = new Label { Text = "Sảnh chờ", Font = new Font("Segoe UI", 15, FontStyle.Bold), ForeColor = Color.White, AutoSize = true, Margin = new(0, 0, 0, 16) };
         var navPlay = NavButton("♞   Chơi với người", true);
@@ -366,12 +396,15 @@ public sealed partial class MainForm : Form
 
         var btnLogout = StyledButton("↪   Đăng xuất", DisconnectAsync, CardDark, Color.LightCoral);
         btnLogout.Width = 190;
-        btnLogout.Margin = new(0, 18, 0, 0);
+        btnLogout.Margin = new(0, 6, 0, 0);
 
-        sideStack.Controls.AddRange([logo, navPlay, _practiceTab, _stats, FieldLabel("Ảnh đại diện"), _avatars,
-            StyledButton("Lưu ảnh", SaveAvatarAsync, CardDark, Color.White), btnLogout]);
-        _avatars.Items.AddRange(["♞", "♜", "♛", "♚", "♝", "♟"]);
-        _avatars.SelectedIndex = 0;
+        var mine = NavButton("♙   Trang cá nhân", false);
+        mine.Click += (_, _) => OpenProfile(_user?.Username);
+        _friendsButton.Click += (_, _) => OpenFriends();
+        var edit = StyledButton("Đổi ảnh đại diện", EditAvatarAsync, CardDark, Color.White);
+        foreach (var button in new[] { edit, btnLogout }) { button.AutoSize = false; button.Size = new(186, 38); }
+        _stats.Margin = new(6, 6, 6, 8);
+        sideStack.Controls.AddRange([logo, navPlay, _practiceTab, mine, _friendsButton, _stats, edit, btnLogout]);
         sidebar.Controls.Add(sideStack);
 
         var mainArea = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new(18) };
@@ -379,13 +412,14 @@ public sealed partial class MainForm : Form
         mainArea.RowStyles.Add(new(SizeType.AutoSize));
         mainArea.RowStyles.Add(new(SizeType.Percent, 100));
 
-        var heroCard = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, RowCount = 1,
+        var heroCard = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, RowCount = 1,
             BackColor = SurfaceDark, Padding = new(18), Margin = new(0, 0, 0, 14) };
+        heroCard.ColumnStyles.Add(new(SizeType.AutoSize));
         heroCard.ColumnStyles.Add(new(SizeType.Percent, 100));
         heroCard.ColumnStyles.Add(new(SizeType.AutoSize));
         var profile = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
         var modeDesc = new Label { Text = "10 phút mỗi bên   •   Không cộng giây", ForeColor = Color.Silver, AutoSize = true, Margin = new(3, 5, 0, 0) };
-        _mode.SelectedIndexChanged += (_, _) => modeDesc.Text = PracticeSelected ? "10 phút mỗi bên   •   Không tính điểm" : "10 phút mỗi bên   •   Không cộng giây";
+        _mode.SelectedIndexChanged += (_, _) => modeDesc.Text = PracticeSelected ? "10 phút mỗi bên   •   Không tính điểm Elo" : "10 phút mỗi bên   •   Không cộng giây";
         profile.Resize += (_, _) =>
         {
             foreach (var field in new[] { _lobbyGreeting, _lobbyConnStatus, modeDesc }) field.MaximumSize = new(Math.Max(1, profile.Width - field.Margin.Horizontal), 0);
@@ -403,8 +437,9 @@ public sealed partial class MainForm : Form
         _btnFindOpponent.AutoSizeMode = _btnCancelFind.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _btnFindOpponent.MinimumSize = _btnCancelFind.MinimumSize = new(185, 42);
         play.Controls.AddRange([_mode, _btnFindOpponent, _btnCancelFind]);
-        heroCard.Controls.Add(profile, 0, 0);
-        heroCard.Controls.Add(play, 1, 0);
+        heroCard.Controls.Add(_myAvatar, 0, 0);
+        heroCard.Controls.Add(profile, 1, 0);
+        heroCard.Controls.Add(play, 2, 0);
 
         var bottomGrid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
         bottomGrid.ColumnStyles.Add(new(SizeType.Percent, 45));
@@ -416,7 +451,7 @@ public sealed partial class MainForm : Form
             Dock = DockStyle.Fill,
             ForeColor = Color.Gainsboro,
             Text = "📋 BẮT ĐẦU VÁN CỜ\n\n"
-                 + "Chọn Xếp hạng hoặc Giải trí rồi bấm Tìm đối thủ. Muốn chơi cùng bạn, hãy tạo phòng và gửi mã cho bạn mình.\n\n"
+                 + "Chỉ ván Xếp hạng mới tính điểm Elo. Chọn Xếp hạng hoặc Giải trí rồi bấm Tìm đối thủ. Để chơi cùng bạn, hãy tạo phòng và gửi mã cho bạn mình.\n\n"
                  + "Để luyện tập, chọn Chơi với máy, chọn màu quân và độ khó rồi bấm Bắt đầu. Bạn có thể xin gợi ý và đi lại."
         });
 
@@ -594,8 +629,8 @@ public sealed partial class MainForm : Form
         leftColumn.RowStyles.Add(new(SizeType.Percent, 100));
         leftColumn.RowStyles.Add(new(SizeType.AutoSize));
 
-        var topHud = CreateHudBar(_topPlayerName, _topClockLabel);
-        var bottomHud = CreateHudBar(_bottomPlayerName, _bottomClockLabel);
+        var topHud = CreateHudBar(_topPlayerName, _topClockLabel, _topAvatar);
+        var bottomHud = CreateHudBar(_bottomPlayerName, _bottomClockLabel, _bottomAvatar);
 
         var boardFrame = new Panel { Dock = DockStyle.Fill, Padding = new(6), BackColor = SurfaceDark, Margin = new(0, 6, 0, 6) };
         BuildBoardGrid();
@@ -709,14 +744,16 @@ public sealed partial class MainForm : Form
         _gameView.Controls.Add(root);
     }
 
-    private static TableLayoutPanel CreateHudBar(Label nameLabel, Label clockLabel)
+    private static TableLayoutPanel CreateHudBar(Label nameLabel, Label clockLabel, Control avatar)
     {
-        var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, AutoSize = true, BackColor = SurfaceDark, Padding = new(10, 6, 10, 6) };
+        var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, AutoSize = true, BackColor = SurfaceDark, Padding = new(10, 4, 10, 4) };
+        bar.ColumnStyles.Add(new(SizeType.AutoSize));
         bar.ColumnStyles.Add(new(SizeType.Percent, 100));
         bar.ColumnStyles.Add(new(SizeType.AutoSize));
-        nameLabel.Padding = new(0, 4, 0, 0);
-        bar.Controls.Add(nameLabel, 0, 0);
-        bar.Controls.Add(clockLabel, 1, 0);
+        nameLabel.Anchor = clockLabel.Anchor = AnchorStyles.Left;
+        bar.Controls.Add(avatar, 0, 0);
+        bar.Controls.Add(nameLabel, 1, 0);
+        bar.Controls.Add(clockLabel, 2, 0);
         return bar;
     }
 
@@ -967,6 +1004,7 @@ public sealed partial class MainForm : Form
                 _lobbyMessages.Clear();
                 SwitchView(_lobbyView);
                 await LoadLobbyAsync();
+                RefreshSocial();
             }
             else
             {
@@ -992,7 +1030,7 @@ public sealed partial class MainForm : Form
         if (reply.Ok == true && reply.Data.GetProperty("queued").GetBoolean() && _match is null)
         {
             _lobbyConnStatus.ForeColor = AccentGreen;
-            _lobbyConnStatus.Text = mode == "ranked" ? "Đang tìm đối thủ theo Elo..." : "Đang tìm đối thủ • Không tính Elo";
+            _lobbyConnStatus.Text = mode == "ranked" ? "Đang tìm đối thủ có điểm Elo gần bạn..." : "Đang tìm đối thủ • Không tính điểm Elo";
             SetWaiting(true);
         }
         else if (reply.Ok != true)
@@ -1164,13 +1202,14 @@ public sealed partial class MainForm : Form
                     AddMessage("Đối thủ muốn tái đấu.");
                 }
                 break;
-            case "LobbyMessage":
-                var lobby = packet.Data;
-                LobbyLine($"{lobby.GetProperty("sender").GetProperty("username").GetString()}: {lobby.GetProperty("text").GetString()}");
+            case "FriendChanged":
+                RefreshSocial();
                 break;
+            case "LobbyMessage":
             case "ChatReceived":
-                var data = packet.Data;
-                AddMessage($"{data.GetProperty("sender").GetProperty("username").GetString()}: {data.GetProperty("text").GetString()}");
+                var chat = packet.Read<ChatMessage>();
+                if (packet.Type == "LobbyMessage") _lobbyMessages.Append(chat.Text, chat.Sender);
+                else if (chat.MatchId == _match?.MatchId) _messages.Append(chat.Text, chat.Sender);
                 break;
         }
     }
@@ -1263,6 +1302,8 @@ public sealed partial class MainForm : Form
 
         _bottomPlayerName.Text = amIWhite ? whiteText : blackText;
         _topPlayerName.Text = amIWhite ? blackText : whiteText;
+        SetPlayer(_topAvatar, amIWhite ? state.Black : state.White);
+        SetPlayer(_bottomAvatar, amIWhite ? state.White : state.Black);
         UpdateClockLabels();
 
         bool waiting = state.Status == "awaitingReady";
@@ -1342,6 +1383,9 @@ public sealed partial class MainForm : Form
 
     private void SwitchView(Panel target)
     {
+        _editor?.Close();
+        _profile?.Close();
+        _friends?.Close();
         _lobbyTimer.Enabled = target == _lobbyView;
         AcceptButton = target == _authView ? _btnSubmitAuth : null;
         if (target == _authView)
@@ -1384,7 +1428,7 @@ public sealed partial class MainForm : Form
         SwitchView(_authView);
     }
 
-    private void AddMessage(string message) => AppendChat(_messages, message);
+    private void AddMessage(string message) => _messages.Append(message);
 
     private static Label FieldLabel(string text) => new()
     {

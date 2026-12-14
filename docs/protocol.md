@@ -41,7 +41,11 @@ Sự kiện có `kind=event`, không có `requestId`. Server có thể gửi s�
 | `RequestPasswordReset` | `email` | `resetId`, `expiresInSeconds`, `resendAfterSeconds`; không trả mã |
 | `ResetPassword` | `resetId`, `code`, `newPassword` | Đổi mật khẩu, tiêu thụ mã và thu hồi phiên cũ |
 | `Lobby` | `{}` | `LobbyInfo` gồm thông tin cá nhân, số người trực tuyến, bảng xếp hạng, lịch sử và `rulesAvailable` |
-| `Avatar` | Chuỗi ký hiệu quân cờ | Cập nhật ảnh đại diện và trả `LobbyInfo` |
+| `Avatar` | Ký hiệu quân cờ hoặc `{photo}` (JPEG 128 × 128, tối đa 10 KiB trước khi mã hóa Base64) | Cập nhật ảnh đại diện và trả `LobbyInfo` |
+| `AvatarPhoto` | Mã ảnh 32 ký tự hex trong trường `avatar` | Trả `{photo}`. Client lưu ảnh theo mã để dùng lại khi chat và vào trận. |
+| `People` | `tab` (`friends`, `requests`, `search`), `search`, `offset` | `PeoplePage` gồm tối đa 20 người, số lời mời đến và cờ `more` |
+| `Friend` | `username`, `action` (`send`, `accept`, `decline`, `cancel`, `remove`) | Cập nhật quan hệ và gửi `FriendChanged` cho người kia nếu đang kết nối |
+| `Profile` | Tên đăng nhập | `PlayerProfile` gồm quan hệ, trạng thái, thống kê đấu với người và lịch sử gần đây. Khi xem người khác chỉ thấy ván công khai. |
 | `LobbyChat` | `matchId` rỗng, `text` | Phát `LobbyMessage` cho người trong sảnh |
 | `Replay`, `Review` | `matchId`, `offset?` | Biên bản hoặc phân tích của người đã tham gia, mỗi trang tối đa 40 nước |
 | `LiveGames` | `{}` | `LiveGame[]` của các ván công khai đang diễn ra |

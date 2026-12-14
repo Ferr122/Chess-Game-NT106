@@ -62,7 +62,7 @@ public sealed partial class MainForm
         if (reply.Ok != true) { Notify(reply.Message ?? "Không tạo được phòng.", true); return; }
         if (_match != null) return;
         SetWaiting(true, reply.Read<RoomCode>().Code);
-        _lobbyConnStatus.Text = "Đang chờ người vào phòng • Không tính điểm";
+        _lobbyConnStatus.Text = "Đang chờ người vào phòng • Không tính điểm Elo";
     }
 
     private async Task JoinRoomAsync()
@@ -71,9 +71,8 @@ public sealed partial class MainForm
         if (reply.Ok != true) Notify(reply.Message ?? "Không vào được phòng.", true);
     }
     private readonly Label _stats = new() { ForeColor = Color.Gainsboro, AutoSize = true, Margin = new(6, 12, 6, 16) };
-    private readonly ComboBox _avatars = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130, Font = new("Segoe UI Symbol", 15) };
     private readonly ListBox _leaders = LobbyList(), _history = LobbyList();
-    private readonly RichTextBox _lobbyMessages = ChatLog();
+    private readonly ChatPanel _lobbyMessages = new();
     private readonly TextBox _lobbyInput = new() { Dock = DockStyle.Fill, MaxLength = 500, BackColor = BgDark, ForeColor = Color.White, PlaceholderText = "Nhắn tin trong sảnh…" };
     private readonly System.Windows.Forms.Timer _lobbyTimer = new() { Interval = 15000 };
     private GameSummary[] _games = [];
@@ -141,7 +140,7 @@ public sealed partial class MainForm
         }, CardDark, Color.White);
         _history.DoubleClick += (_, _) => open.PerformClick();
         Tab("Ván đã chơi", _history, open);
-        Tab("Bảng xếp hạng", _leaders);
+        Tab("Bảng điểm Elo", _leaders);
         Tab("Hướng dẫn", guide);
         _lobbyTimer.Tick += async (_, _) =>
         {
@@ -152,22 +151,21 @@ public sealed partial class MainForm
         return tabs;
     }
 
-    private Task SaveAvatarAsync() => LoadLobbyAsync(true);
-
-    private async Task LoadLobbyAsync(bool avatar = false)
+    private async Task LoadLobbyAsync(object? avatar = null)
     {
         var user = _user;
         if (user == null) return;
         _refreshing = true;
         try
         {
-            var packet = avatar ? await RequestAsync("Avatar", _avatars.Text) : await RequestAsync("Lobby", new { });
+            var packet = avatar != null ? await RequestAsync("Avatar", avatar) : await RequestAsync("Lobby", new { });
             if (_user != user || !_lobbyView.Visible) return;
-            if (packet.Ok != true) { _lobbyConnStatus.Text = packet.Message; return; }
+            if (packet.Ok != true) { Notify(packet.Message ?? "Không tải được sảnh.", true); return; }
             var info = packet.Read<LobbyInfo>();
             var p = info.Me;
-            if (avatar) Notify("Đã lưu ảnh đại diện.");
-            _lobbyGreeting.Text = $"{p.Avatar}  {p.Username}   •   {p.Elo} Elo";
+            if (avatar != null) { Notify("Đã lưu ảnh đại diện."); _profile?.RefreshData(); }
+            _myAvatar.Set(this, p.Avatar, p.Username);
+            _lobbyGreeting.Text = $"{p.Username}   •   {p.Elo} điểm Elo";
             _stats.Text = $"Thắng   {p.Wins}\nHòa       {p.Draws}\nThua     {p.Losses}\n\n●  {info.Online} trực tuyến";
             if (!_btnCancelFind.Visible)
             {
@@ -180,12 +178,13 @@ public sealed partial class MainForm
             _history.Items.Clear();
             foreach (var g in _games)
             {
-                string rating = g.Mode == "ranked" && g.EloDelta is int delta ? $"   {delta:+0;-0;0} Elo" : "";
+                string rating = g.Mode == "ranked" && g.EloDelta is int delta ? $"   {delta:+0;-0;0} điểm Elo" : "";
                 _history.Items.Add($"{g.Ended.LocalDateTime:dd/MM HH:mm}   {MatchMode.Title(g.Mode)}   {g.White}   {g.Result}   {g.Black}{rating}");
             }
             if (_games.Length > 0) _history.SelectedIndex = Math.Max(0, Array.FindIndex(_games, g => g.MatchId == selected));
             _leaders.Items.Clear();
-            foreach (var s in info.Leaders) _leaders.Items.Add($"{_leaders.Items.Count+1}.   {s.Avatar}  {s.Username}     {s.Elo} Elo     {s.Wins} thắng  •  {s.Draws} hòa  •  {s.Losses} thua");
+            foreach (var s in info.Leaders) _leaders.Items.Add(s);
+            if (info.Leaders.Length == 0) _leaders.Items.Add("Chưa có dữ liệu điểm Elo.");
         }
         finally { _refreshing = false; }
     }
@@ -199,30 +198,7 @@ public sealed partial class MainForm
         else if (_lobbyInput.Text == text) _lobbyInput.Clear();
     }
 
-    private static RichTextBox ChatLog() => new()
-    {
-        Dock = DockStyle.Fill, ReadOnly = true, WordWrap = true, DetectUrls = false,
-        BorderStyle = BorderStyle.None, BackColor = SurfaceDark, ForeColor = Color.WhiteSmoke,
-        ScrollBars = RichTextBoxScrollBars.Vertical, Font = new("Segoe UI", 10), TabStop = false
-    };
-
-    private static void AppendChat(RichTextBox log, string line)
-    {
-        if (log.TextLength > 32000)
-        {
-            int cut = log.Text.IndexOf('\n', 8000);
-            log.Select(0, cut < 0 ? 8000 : cut + 1);
-            log.SelectedText = "";
-        }
-        log.Select(log.TextLength, 0);
-        log.SelectionColor = AccentGreen;
-        log.AppendText($"{DateTime.Now:HH:mm}   ");
-        log.SelectionColor = Color.WhiteSmoke;
-        log.AppendText(line + "\n");
-        log.ScrollToCaret();
-    }
-
-    private void LobbyLine(string line) => AppendChat(_lobbyMessages, line);
+    private void LobbyLine(string line) => _lobbyMessages.Append(line);
 
     private async Task RematchAsync()
     {

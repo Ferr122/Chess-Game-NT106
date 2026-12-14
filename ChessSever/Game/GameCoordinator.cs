@@ -132,6 +132,30 @@ public sealed partial class GameCoordinator(IChessRules? rules, TimeSpan readyTi
             s.Invite != null ? "Chờ trong phòng" : "Ở sảnh", null)).ToArray();
     }
 
+    internal string StatusOf(string username)
+    {
+        lock (_lobby)
+        {
+            var session = _online.Values.FirstOrDefault(s => !s.IsClosing &&
+                string.Equals(s.User?.Username, username, StringComparison.OrdinalIgnoreCase));
+            return session is null ? "offline" : session.Room != null ? "playing" : "online";
+        }
+    }
+
+    internal void FriendChanged(string id)
+    {
+        lock (_lobby) _online.GetValueOrDefault(id)?.Send(Packet.Event("FriendChanged", new { }));
+    }
+
+    internal UserInfo AvatarChanged(ClientSession session, string avatar)
+    {
+        lock (_lobby)
+        {
+            RequireUser(session);
+            return session.User = session.User! with { Avatar = avatar };
+        }
+    }
+
     internal int ActiveCount
     {
         get

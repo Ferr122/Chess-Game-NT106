@@ -57,11 +57,27 @@ public sealed class GameArchive(ChessDatabase? database, ServerLog log)
             await FlushAsync().WaitAsync(TimeSpan.FromSeconds(3), ct);
             return await database.LobbyAsync(user.Id, online, ct);
         }
-        var games = _recent.Values.Where(g => g.State.Status == "finished" &&
-            (user.Id == g.State.White.UserId || user.Id == g.State.Black.UserId)).OrderByDescending(g => g.Ended).Take(20)
+        var finished = Finished(user.Id);
+        var games = finished.OrderByDescending(g => g.Ended).Take(20)
             .Select(g => new GameSummary(g.State.MatchId, g.State.White.Username, g.State.Black.Username,
                 g.State.WinnerId is null ? "1/2-1/2" : g.State.WinnerId == g.State.White.UserId ? "1-0" : "0-1",
                 g.State.EndReason!, g.Ended, g.State.Mode)).ToArray();
-        return new(online, new(user.Username, 1200, 0, 0, 0), [], games, false, false, false);
+        var multiplayer = finished.Where(g => g.State.Mode != "practice").ToArray();
+        int wins = multiplayer.Count(g => g.State.WinnerId == user.Id), draws = multiplayer.Count(g => g.State.WinnerId == null);
+        return new(online, new(user.Username, 1200, wins, draws, multiplayer.Length - wins - draws, user.Avatar), [], games, false, false, false);
+    }
+
+    private ArchiveGame[] Finished(string id) => _recent.Values.Where(g => g.State.Status == "finished" &&
+        (id == g.State.White.UserId || id == g.State.Black.UserId)).ToArray();
+
+    internal async Task<PlayerProfile> ProfileAsync(Person person, UserInfo target, CancellationToken ct)
+    {
+        var lobby = await LobbyAsync(target, 0, ct);
+        var row = lobby.Me;
+        long seconds = database != null ? await database.PlaySecondsAsync(target.Id, ct) :
+            Finished(target.Id).Where(g => g.State.Mode != "practice" && g.Started != null)
+                .Sum(g => Math.Max(0L, (long)(g.Ended - g.Started!.Value).TotalSeconds));
+        var history = lobby.Games.Where(g => person.Relation == "self" || g.Mode is "ranked" or "casual").ToArray();
+        return new(person with { Elo = row.Elo, Avatar = row.Avatar }, row.Wins, row.Draws, row.Losses, seconds, history);
     }
 }

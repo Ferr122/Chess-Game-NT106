@@ -327,6 +327,24 @@ SELECT
 FROM dbo.Accounts AS a;
 GO
 
+-- Hồ sơ và kết bạn. Mỗi cặp dùng một khóa chuẩn cho cả hai chiều lời mời.
+IF COL_LENGTH('dbo.Accounts','AvatarBytes') IS NULL
+    ALTER TABLE dbo.Accounts ADD AvatarBytes VARBINARY(MAX) NULL;
+GO
+IF OBJECT_ID(N'dbo.Friendships', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Friendships (
+        FirstId CHAR(32) NOT NULL REFERENCES dbo.Accounts(Id),
+        SecondId CHAR(32) NOT NULL REFERENCES dbo.Accounts(Id),
+        SenderId CHAR(32) NOT NULL,
+        Accepted BIT NOT NULL DEFAULT 0,
+        PRIMARY KEY (FirstId, SecondId),
+        CHECK (FirstId < SecondId AND SenderId IN (FirstId,SecondId))
+    );
+    CREATE INDEX IX_Friendships_Second ON dbo.Friendships(SecondId, FirstId);
+END;
+GO
+
 -- 4.2. Tổng hợp lịch sử trận đấu kèm tên người chơi
 IF COL_LENGTH('dbo.Matches', 'MatchMode') IS NULL
     ALTER TABLE dbo.Matches ADD MatchMode VARCHAR(10) NOT NULL CONSTRAINT DF_Matches_MatchMode DEFAULT ('ranked')

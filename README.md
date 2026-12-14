@@ -25,6 +25,16 @@ dotnet run --project ChessClient -c Release
 
 Đăng ký tài khoản rồi đăng nhập. Trong **Cài đặt kết nối**, chọn đúng địa chỉ và cổng máy chủ. Với `--demo-mail`, thư đặt lại mật khẩu nằm trong `%LOCALAPPDATA%\NT106Chess\mail`.
 
+## Bạn bè và trang cá nhân
+
+Với SQL Server, chạy lại `DataBase/MainDataBase.sql` để thêm bảng `Friendships` và cột `Accounts.AvatarBytes`. Trong sảnh, chọn **Bạn bè → Tìm kiếm** để tìm tài khoản theo tên, kể cả khi người chơi đang ngoại tuyến. Hai bên quản lý lời mời trong **Lời mời**. Danh sách đang mở cập nhật trạng thái mỗi 3 giây.
+
+Nhấp tên hoặc ảnh người chơi để mở hồ sơ. Thống kê tính các ván đấu với người đã hoàn thành, chỉ ván xếp hạng thay đổi Elo. Hồ sơ người khác hiển thị lịch sử ván công khai. Trong **Trang cá nhân của tôi**, chọn **Đổi ảnh đại diện** để dùng quân cờ hoặc xem trước ảnh JPG/PNG được cắt vuông ở giữa rồi bấm **Lưu ảnh**.
+
+## Chơi qua Tailscale
+
+Khi máy chủ đang nghe tại `127.0.0.1:9000`, chạy `tailscale serve --bg --tcp=9000 tcp://127.0.0.1:9000` trên máy chủ. Trên máy khác trong cùng mạng Tailscale, mở **Cài đặt kết nối**, nhập IP lấy từ `tailscale ip -4` của máy chủ và cổng `9000`. Với cấu hình mặc định, để trống ô TLS vì Tailscale mã hóa đường truyền. Dùng `tailscale serve --tcp=9000 off` để dừng chuyển tiếp.
+
 ## Các phần của đồ án
 
 | Thư mục | Chức năng |

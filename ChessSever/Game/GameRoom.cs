@@ -96,7 +96,8 @@ internal sealed class GameRoom(ClientSession? white, ClientSession? black, IChes
 
     // Call while holding Gate. New snapshots contain only immutable strings/records.
     public MatchState Snapshot() => new(Id, Version, Status,
-        new(WhiteUser.Id, WhiteUser.Username, WhiteReady), new(BlackUser.Id, BlackUser.Username, BlackReady),
+        new(WhiteUser.Id, WhiteUser.Username, WhiteReady, WhiteUser.Avatar),
+        new(BlackUser.Id, BlackUser.Username, BlackReady, BlackUser.Avatar),
         Position.Board, Position.SideToMove, Position.Ply, ReadyDeadline,
         rules.Mode, WinnerId, EndReason, rules.IsInCheck(Position),
         Moves.LastOrDefault(), DrawOfferedBy, Status == "active" ? string.Join(' ', _legal) : "",

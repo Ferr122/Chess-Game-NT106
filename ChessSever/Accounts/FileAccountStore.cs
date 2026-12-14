@@ -5,7 +5,7 @@ using Shared.Protocol;
 namespace ChessSever.Accounts;
 
 // Local durable adapter for independent TCP testing. One server process owns this file.
-public sealed class FileAccountStore : IAccountStore, IDisposable
+public sealed partial class FileAccountStore : IAccountStore, IDisposable
 {
     private readonly string _path;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -19,6 +19,7 @@ public sealed class FileAccountStore : IAccountStore, IDisposable
             ? JsonSerializer.Deserialize<List<Account>>(File.ReadAllText(_path), PacketCodec.Json)
                 ?? throw new InvalidDataException("File tài khoản không hợp lệ.")
             : [];
+        LoadSocial();
     }
 
     public async Task<Account?> FindByUsernameAsync(string username, CancellationToken ct)
@@ -58,7 +59,7 @@ public sealed class FileAccountStore : IAccountStore, IDisposable
             int index = _accounts.FindIndex(a => a.Id == replacement.Id && a.SecurityStamp == expectedStamp);
             if (index < 0) return false;
             List<Account> next = [.. _accounts];
-            next[index] = replacement;
+            next[index] = replacement with { Avatar = next[index].Avatar };
             await SaveAsync(next, ct);
             _accounts = next;
             return true;

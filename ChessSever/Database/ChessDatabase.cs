@@ -7,7 +7,7 @@ using Shared.Protocol;
 
 namespace ChessSever.Database;
 
-public sealed class ChessDatabase(string connectionString) : IAccountStore
+public sealed partial class ChessDatabase(string connectionString) : IAccountStore
 {
     private async Task<T> Query<T>(string sql, Func<SqlCommand, Task<T>> run, CancellationToken ct,
         params (string Name, object? Value)[] args)
@@ -39,12 +39,12 @@ public sealed class ChessDatabase(string connectionString) : IAccountStore
     public Task<Account?> FindByUsernameAsync(string username, CancellationToken ct) => Find(false, username, ct);
     public Task<Account?> FindByEmailAsync(string email, CancellationToken ct) => Find(true, email, ct);
     private Task<Account?> Find(bool byEmail, string value, CancellationToken ct) => Query<Account?>(
-        "SELECT Id,Username,Email,Salt,PasswordHash,Iterations,SecurityStamp FROM dbo.Accounts WHERE " +
+        "SELECT Id,Username,Email,Salt,PasswordHash,Iterations,SecurityStamp,COALESCE(AvatarUrl,N'♞') FROM dbo.Accounts WHERE " +
         (byEmail ? "Email=@value" : "Username=@value"), async c =>
         {
             using var r = await c.ExecuteReaderAsync(ct);
             return await r.ReadAsync(ct) ? new Account(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3),
-                r.GetString(4), r.GetInt32(5), r.GetString(6)) : null;
+                r.GetString(4), r.GetInt32(5), r.GetString(6)) { Avatar = r.GetString(7) } : null;
         }, ct, ("value", value));
 
     public async Task CreateAsync(Account a, CancellationToken ct)
@@ -123,7 +123,7 @@ public sealed class ChessDatabase(string connectionString) : IAccountStore
 
     internal Task<LobbyInfo> LobbyAsync(string id, int online, CancellationToken ct) => Query<LobbyInfo>("""
         SELECT Username,Elo,Wins,Draws,Losses,COALESCE(AvatarUrl,N'♞'),Id FROM dbo.Accounts
-        WHERE Id=@id OR Id IN (SELECT TOP 20 Id FROM dbo.vw_Leaderboard ORDER BY RankPosition)
+         WHERE Id=@id OR Id IN (SELECT TOP 20 Id FROM dbo.vw_Leaderboard ORDER BY RankPosition)
         ORDER BY Elo DESC,Wins DESC,Losses,CreatedAt,Id;
         SELECT TOP 20 * FROM (
             SELECT MatchId,WhiteUsername,BlackUsername,
@@ -156,9 +156,6 @@ public sealed class ChessDatabase(string connectionString) : IAccountStore
             }
             return new(online, me ?? throw new InvalidDataException(), top.ToArray(), games.ToArray(), false, false, false);
         }, ct, ("id", id));
-
-    internal Task AvatarAsync(string id, string avatar, CancellationToken ct) =>
-        Execute("UPDATE dbo.Accounts SET AvatarUrl=@avatar WHERE Id=@id", ct, ("id", id), ("avatar", avatar));
 
     internal Task<string?> AnalysisAsync(string id, CancellationToken ct) => Query(
         "SELECT Payload FROM dbo.MatchAnalysis WHERE MatchId=@id UNION ALL SELECT Analysis FROM dbo.PracticeGames WHERE Id=@id",

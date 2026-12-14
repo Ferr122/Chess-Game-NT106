@@ -5,7 +5,23 @@ public sealed record LoginRequest(string Username, string Password);
 public sealed record ResetCodeRequest(string Email);
 public sealed record ResetPasswordRequest(string ResetId, string Code, string NewPassword);
 public sealed record ResetCodeReceipt(string ResetId, int ExpiresInSeconds, int ResendAfterSeconds);
-public sealed record UserInfo(string Id, string Username);
+public sealed record UserInfo(string Id, string Username, string Avatar = "♞");
+public sealed record PeopleRequest(string Tab, string Search = "", int Offset = 0);
+public sealed record FriendAction(string Username, string Action);
+public sealed record AvatarUpload(byte[] Photo);
+public sealed record Person(string Username, string Avatar, int Elo, string Relation, string Status = "offline");
+public sealed record PeoplePage(Person[] Players, int Incoming, bool More)
+{
+    public const int Size = 20;
+}
+public sealed record PlayerProfile(Person Player, int Wins, int Draws, int Losses, long Seconds, GameSummary[] Games);
+public sealed record ChatMessage(UserInfo Sender, string Text, string? MatchId = null);
+public static class Avatars
+{
+    public const int Size = 128, MaxBytes = 10240;
+    public static readonly string[] Pieces = ["♞", "♜", "♛", "♚", "♝", "♟"];
+    public static bool IsPhoto(string key) => key.Length == 32 && key.All(char.IsAsciiHexDigit);
+}
 public sealed record MatchRequest(string MatchId);
 public sealed record LiveGame(string MatchId, string Mode, string White, int WhiteElo, string Black, int BlackElo,
     long WhiteMs, long BlackMs, long TurnStartedMs, string SideToMove, int Ply, int Viewers);
@@ -34,7 +50,7 @@ public sealed record ResumeResult(MatchState State, int OpponentSecondsLeft);
 public sealed record MoveRequest(string MatchId, int ExpectedVersion, string From, string To,
     string? Promotion = null);
 public sealed record ChatRequest(string MatchId, string Text);
-public sealed record PlayerInfo(string UserId, string Username, bool Ready);
+public sealed record PlayerInfo(string UserId, string Username, bool Ready, string Avatar = "♞");
 public sealed record MatchState(string MatchId, int Version, string Status,
     PlayerInfo White, PlayerInfo Black, string Board, string SideToMove, int Ply,
     DateTimeOffset ReadyDeadline, string RulesMode,
