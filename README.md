@@ -22,11 +22,11 @@ Bạn cũng có thể chọn **Tạo phòng** và gửi mã để người khác
 
 | Thành viên | Module phụ trách | Công việc chính |
 |---|---|---|
-| Hữu Thắng ([Ferr122](https://github.com/Ferr122)) | Máy chủ và TCP | Quản lý kết nối TCP, xử lý đăng nhập, ghép trận và đồng bộ bàn cờ, đồng hồ giữa hai người chơi. |
-| Minh Khôi | Kiểm thử và báo cáo | Kiểm thử đăng nhập, ghép trận và kết nối lại, ghi nhận lỗi và tổng hợp kết quả vào báo cáo đồ án. |
-| Tuấn Dũng ([25520374](https://github.com/25520374)) | Luật cờ (Game Logic) | Kiểm tra nước đi, xử lý nhập thành, phong cấp và xác định các thế chiếu, chiếu hết hoặc hòa. |
-| Tấn Lộc ([Loc2505](https://github.com/Loc2505)) | Giao diện người chơi (Client) | Xây dựng giao diện WinForms cho sảnh và bàn cờ, xử lý thao tác đi quân, hiển thị đồng hồ và kết quả. |
-| Quốc Thịnh ([thinhxgznghh](https://github.com/thinhxgznghh)) | Cơ sở dữ liệu (SQL Server) | Thiết kế các bảng và khóa ngoại, viết truy vấn lưu tài khoản, kết quả ván đấu và lịch sử nước đi. |
+| Đoàn Hữu Thắng ([Ferr122](https://github.com/Ferr122)) | Máy chủ và TCP | Quản lý kết nối TCP, xử lý đăng nhập, ghép trận và đồng bộ bàn cờ, đồng hồ giữa hai người chơi.|
+| Ngô Hoàng Minh Khôi | Kiểm thử và báo cáo | Kiểm thử đăng nhập, ghép trận và kết nối lại, ghi nhận lỗi và tổng hợp kết quả vào báo cáo đồ án. |
+| Nguyễn Tuấn Dũng ([25520374](https://github.com/25520374)) | Luật cờ (Game Logic) | Kiểm tra nước đi, xử lý nhập thành, phong cấp và xác định các thế chiếu, chiếu hết hoặc hòa. |
+| Ngô Tấn Lộc ([Loc2505](https://github.com/Loc2505)) | Giao diện người chơi (Client) | Xây dựng giao diện WinForms cho sảnh và bàn cờ, xử lý thao tác đi quân, hiển thị đồng hồ và kết quả. |
+| Chung Quốc Thịnh ([thinhxgznghh](https://github.com/thinhxgznghh)) | Cơ sở dữ liệu (SQL Server) | Thiết kế các bảng và khóa ngoại, viết truy vấn lưu tài khoản, kết quả ván đấu và lịch sử nước đi. |
 
 ## Tính năng chính
 
