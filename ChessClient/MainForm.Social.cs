@@ -169,6 +169,17 @@ public sealed partial class MainForm
                     _changing = true;
                     try
                     {
+                        if (action == "invite")
+                        {
+                            if (!Main._lobbyView.Visible || !Main._mode.Enabled || Main._busy)
+                            {
+                                Feedback.Text = "Hãy về sảnh và dừng tìm trận trước khi mời bạn chơi.";
+                                return;
+                            }
+                            var sent = await Main.RequestAsync("InviteFriend", new InviteFriendRequest(person.Username, Main.SelectedColor));
+                            if (!IsDisposed && sent.Ok != true) Feedback.Text = sent.Message;
+                            return;
+                        }
                         var reply = await Main.RequestAsync("Friend", new FriendAction(person.Username, action));
                         if (!IsDisposed) Feedback.Text = reply.Ok != true ? reply.Message : action switch
                         {
@@ -184,7 +195,10 @@ public sealed partial class MainForm
             switch (person.Relation)
             {
                 case "none": Action("＋ Kết bạn", "send", true); break;
-                case "friend": Action("Hủy kết bạn", "remove"); break;
+                case "friend":
+                    if (person.Status == "online" && Main._lobbyView.Visible) Action("Mời chơi", "invite", true);
+                    Action("Hủy kết bạn", "remove");
+                    break;
                 case "sent": Action("Thu hồi lời mời", "cancel"); break;
                 case "received": Action("Đồng ý", "accept", true); Action("Từ chối", "decline"); break;
             }

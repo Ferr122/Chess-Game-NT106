@@ -35,6 +35,7 @@ public sealed class ClientSession
     internal int Rating { get; set; }
     internal long WaitingSince { get; set; }
     internal string? Invite { get; set; }
+    internal string? IncomingInvite { get; set; }
     internal MatchState? LastMatch { get; set; }
     internal string? Rematch { get; set; }
     public bool IsClosing => Volatile.Read(ref _closing) != 0;

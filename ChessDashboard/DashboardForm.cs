@@ -224,6 +224,7 @@ internal sealed class DashboardForm : Form
                 "MatchResumed" => "Tiếp tục ván", "ReconnectPending" => "Chờ kết nối lại", "RequestRejected" => "Từ chối yêu cầu",
                 "FindMatch" => "Tìm đối thủ", "Ready" => "Sẵn sàng", "Chat" or "LobbyChat" => "Nhắn tin",
                 "StartPractice" => "Chơi với máy", "CreateRoom" => "Tạo phòng", "JoinRoom" => "Vào phòng",
+                "InviteFriend" => "Mời bạn chơi", "DeclineInvite" => "Từ chối lời mời chơi",
                 "Register" => "Đăng ký", "Resign" => "Đầu hàng", "Rematch" => "Tái đấu", "Login" => "Xác nhận đăng nhập",
                 _ => entry.Action
             };

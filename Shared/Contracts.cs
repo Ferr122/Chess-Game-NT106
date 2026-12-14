@@ -30,6 +30,9 @@ public sealed record LivePosition(LiveGame Game, int Version, string Board, stri
 public sealed record FindMatchRequest(string Mode = "ranked");
 public sealed record CreateRoomRequest(string Color = "random");
 public sealed record RoomCode(string Code);
+public sealed record InviteFriendRequest(string Username, string Color = "random");
+public sealed record GameInvite(string Code, string Host, string Guest);
+public sealed record GameInviteClosed(string Code, string Reason);
 public sealed record PracticeRequest(string Color, int Level);
 public sealed record PracticeAction(string MatchId, int Version);
 public sealed record MoveHint(string Uci);

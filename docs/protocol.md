@@ -56,6 +56,8 @@ Sự kiện có `kind=event`, không có `requestId`. Server có thể gửi s�
 | `Hint` | `matchId`, `version` | Trả `uci` gợi ý khi tới lượt người chơi trong ván luyện tập. |
 | `Undo` | `matchId`, `version` | Trả trạng thái và phát `MoveUndone` sau khi lùi về trước nước gần nhất của người chơi. Giữ thời gian đã dùng. |
 | `CreateRoom` | `color?` | `white`, `black` hoặc `random` (mặc định). Trả `code` gồm 6 ký tự |
+| `InviteFriend` | `username`, `color?` | Mời một người đã kết bạn. Màu quân của người mời như `CreateRoom`. Trả `code` và gửi `GameInvite` cho cả hai. |
+| `DeclineInvite` | `code` | Người nhận từ chối lời mời đang chờ. Trả `{}`. |
 | `JoinRoom` | `code` | Dùng mã một lần, không phân biệt hoa thường. Hai người nhận `MatchFound` với `mode=private` |
 | `CancelMatch` | `{}` | Gỡ khỏi hàng đợi hoặc đóng phòng chờ. Nếu đã ghép thì trả `IN_MATCH` |
 | `Ready` | `matchId` | `MatchState`; chờ cả hai trước khi bắt đầu |
@@ -74,6 +76,8 @@ Các lệnh trận yêu cầu đăng nhập. Server lấy người gửi từ ph
 - `Hello`: mã phiên, giới hạn dữ liệu, `rulesMode`, `mailMode`, TLS và chu kỳ heartbeat.
 - `Ping`: client trả `Pong` ngay cả khi người chơi đang suy nghĩ hoặc đang ở form reset.
 - `MatchFound`, `ReadyChanged`, `MatchStarted`, `MoveApplied`, `MatchEnded`: data là `MatchState`.
+- `GameInvite` mang `{code, host, guest}` với `host` và `guest` là tên đăng nhập. Người nhận gửi `JoinRoom` với `code` để đồng ý. Chỉ phiên được mời có thể dùng mã này. Khi ghép thành công, hai bên nhận `MatchFound` với `mode=private`, kể cả khi tái đấu.
+- `GameInviteClosed` mang `{code, reason}` để hai bên đóng đúng lời mời. Các lý do gồm `declined` (từ chối), `cancelled` (chủ phòng gửi `CancelMatch` hoặc một bên hủy kết bạn), `expired` (quá 5 phút), `disconnected` (mất kết nối) và `busy` (người nhận chuyển sang hoạt động khác).
 - `RoomExpired` báo cho chủ phòng khi mã hết hạn sau 5 phút. `Rematch` giữ loại trận, đổi màu và đặt lại đồng hồ.
 - Trong ván luyện tập, `Rematch` giữ độ khó. `ResumeMoves` gửi lại toàn bộ biên bản để khôi phục đúng ván ngay cả khi mất kết nối lúc đi lại. `Hint` và `Undo` trả `PRACTICE_ONLY` nếu cả hai bên là người chơi.
 - `ResumeTicket` chứa mã khôi phục riêng cho mỗi bên và `graceSeconds`. Client chỉ giữ mã trong bộ nhớ đến khi kết thúc trận.
@@ -115,6 +119,7 @@ Trong trận đang chơi, server giữ chỗ 30 giây từ khi phát hiện mấ
 | `ALREADY_ONLINE`, `ALREADY_LOGGED_IN`, `ACCOUNT_EXISTS` | Phiên/tài khoản trùng |
 | `IN_MATCH`, `NOT_IN_MATCH`, `MATCH_NOT_ACTIVE`, `MATCH_NOT_READY` | Trạng thái phòng không cho phép |
 | `ALREADY_WAITING`, `NO_ROOM` | Đang chờ ghép trận hoặc mã phòng không còn hợp lệ |
+| `NOT_FRIEND`, `FRIEND_OFFLINE`, `FRIEND_BUSY` | Chưa kết bạn, người nhận ngoại tuyến hoặc đang bận |
 | `RULES_UNAVAILABLE` | Máy chủ chưa tích hợp luật cờ, `Hello.rulesMode` là `Unavailable` |
 | `NOT_LIVE`, `WATCHING` | Ván không mở cho người xem hoặc cần rời bàn đang xem trước |
 | `CHAT_MUTED` | Tài khoản đang bị khóa quyền nhắn tin |

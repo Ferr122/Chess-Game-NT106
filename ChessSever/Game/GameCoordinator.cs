@@ -18,7 +18,8 @@ public sealed partial class GameCoordinator(IChessRules? rules, TimeSpan readyTi
     private readonly object _lobby = new();
     private readonly Dictionary<string, ClientSession> _online = [];
     private readonly LinkedList<ClientSession> _queue = [];
-    private readonly Dictionary<string, (ClientSession Host, string Color, long Created)> _invites = [];
+    private sealed record WaitingRoom(ClientSession Host, string Color, long Created, ClientSession? Guest);
+    private readonly Dictionary<string, WaitingRoom> _invites = [];
     private readonly ConcurrentDictionary<string, GameRoom> _rooms = new();
     private volatile bool _stopping;
     public string RulesMode => rules?.Mode ?? "Unavailable";
@@ -64,7 +65,8 @@ public sealed partial class GameCoordinator(IChessRules? rules, TimeSpan readyTi
         }
         lock (_lobby)
         {
-            StopWaiting(session);
+            CloseIncoming(session, "disconnected");
+            StopWaiting(session, "disconnected");
             if (session.User is { } user && _online.GetValueOrDefault(user.Id) == session)
                 _online.Remove(user.Id);
             session.User = null;
@@ -182,27 +184,84 @@ public sealed partial class GameCoordinator(IChessRules? rules, TimeSpan readyTi
             throw new ServiceException("ALREADY_WAITING", "Hãy hủy tìm trận hoặc đóng phòng đang chờ trước.");
     }
 
-    private void StopWaiting(ClientSession session)
+    private void CloseIncoming(ClientSession guest, string reason)
+    {
+        if (guest.IncomingInvite is { } code) StopWaiting(_invites[code].Host, reason);
+    }
+
+    private void StopWaiting(ClientSession session, string? reason = "cancelled")
     {
         if (session.QueueNode is { } node) _queue.Remove(node);
-        if (session.Invite is { } code) _invites.Remove(code);
+        if (session.Invite is { } code && _invites.Remove(code, out var room) && room.Guest is { } guest)
+        {
+            guest.IncomingInvite = null;
+            if (reason != null)
+            {
+                var closed = Packet.Event("GameInviteClosed", new GameInviteClosed(code, reason));
+                session.Send(closed);
+                guest.Send(closed);
+            }
+        }
         session.QueueNode = null;
         session.Invite = null;
     }
 
-    public RoomCode CreateRoom(ClientSession host, CreateRoomRequest request)
+    public RoomCode CreateRoom(ClientSession host, CreateRoomRequest request, string? friend = null)
     {
         if (request.Color is not ("white" or "black" or "random"))
             throw new ServiceException("BAD_INPUT", "Màu quân không hợp lệ.");
         lock (_lobby)
         {
             RequireAvailable(host);
+            ClientSession? guest = null;
+            if (friend != null)
+            {
+                guest = _online.Values.FirstOrDefault(s => s.User?.Username == friend && !s.IsClosing);
+                if (guest == null) throw new ServiceException("FRIEND_OFFLINE", "Bạn của bạn đang ngoại tuyến.");
+                if (guest == host || guest.Room != null || guest.Watching != null || guest.QueueNode != null ||
+                    guest.Invite != null || guest.IncomingInvite != null)
+                    throw new ServiceException("FRIEND_BUSY", "Người chơi đang bận. Hãy mời lại sau.");
+            }
+            CloseIncoming(host, "busy");
             string code;
             do { code = System.Security.Cryptography.RandomNumberGenerator.GetString("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 6); }
             while (_invites.ContainsKey(code));
             host.Invite = code;
-            _invites.Add(code, (host, request.Color, _time.GetTimestamp()));
+            _invites.Add(code, new(host, request.Color, _time.GetTimestamp(), guest));
+            if (guest != null)
+            {
+                guest.IncomingInvite = code;
+                var invitation = Packet.Event("GameInvite", new GameInvite(code, host.User!.Username, guest.User!.Username));
+                // Queue the host's notification before the guest can respond.
+                if (!host.Send(invitation) || !guest.Send(invitation))
+                {
+                    StopWaiting(host, "disconnected");
+                    throw new ServiceException("FRIEND_OFFLINE", "Không thể gửi lời mời lúc này.");
+                }
+            }
             return new(code);
+        }
+    }
+
+    public object DeclineInvite(ClientSession guest, RoomCode request)
+    {
+        lock (_lobby)
+        {
+            RequireUser(guest);
+            if (guest.IncomingInvite == null || guest.IncomingInvite != request.Code)
+                throw new ServiceException("NO_ROOM", "Lời mời không còn hiệu lực.");
+            CloseIncoming(guest, "declined");
+            return new { };
+        }
+    }
+
+    internal void FriendshipRemoved(string first, string second)
+    {
+        lock (_lobby)
+        {
+            if (!_online.TryGetValue(first, out var a) || !_online.TryGetValue(second, out var b)) return;
+            if (a.Invite != null && a.Invite == b.IncomingInvite) StopWaiting(a, "cancelled");
+            if (b.Invite != null && b.Invite == a.IncomingInvite) StopWaiting(b, "cancelled");
         }
     }
 
@@ -213,9 +272,10 @@ public sealed partial class GameCoordinator(IChessRules? rules, TimeSpan readyTi
             RequireAvailable(guest);
             var code = request.Code?.Trim().ToUpperInvariant();
             if (code is not { Length: 6 } || !_invites.TryGetValue(code, out var entry) || entry.Host.IsClosing
+                || (entry.Guest != null && entry.Guest != guest)
                 || _time.GetElapsedTime(entry.Created) >= TimeSpan.FromMinutes(5))
                 throw new ServiceException("NO_ROOM", "Mã phòng không đúng, đã hết hạn hoặc phòng đã đủ người.");
-            StopWaiting(entry.Host);
+            StopWaiting(entry.Host, reason: null);
             bool hostWhite = entry.Color == "white" || (entry.Color == "random" && Random.Shared.Next(2) == 0);
             if (hostWhite) Pair(entry.Host, guest, "private"); else Pair(guest, entry.Host, "private");
             return new { queued = false };
@@ -238,6 +298,7 @@ public sealed partial class GameCoordinator(IChessRules? rules, TimeSpan readyTi
         {
             if (session.QueueNode != null && session.QueueMode == request.Mode) return new { queued = true };
             RequireAvailable(session);
+            CloseIncoming(session, "busy");
             session.QueueMode = request.Mode;
             session.WaitingSince = _time.GetTimestamp();
             session.Rating = rating;
@@ -275,6 +336,7 @@ public sealed partial class GameCoordinator(IChessRules? rules, TimeSpan readyTi
         foreach (var player in new[] { white, black })
         {
             if (player == null) continue;
+            CloseIncoming(player, "busy");
             player.Room = room;
             player.LastMatch = null;
             player.Rematch = null;
@@ -489,8 +551,8 @@ public sealed partial class GameCoordinator(IChessRules? rules, TimeSpan readyTi
         {
             foreach (var entry in _invites.Values.Where(i => _time.GetElapsedTime(i.Created) >= TimeSpan.FromMinutes(5)).ToArray())
             {
-                StopWaiting(entry.Host);
-                entry.Host.Send(Packet.Event("RoomExpired", new { }));
+                StopWaiting(entry.Host, "expired");
+                if (entry.Guest == null) entry.Host.Send(Packet.Event("RoomExpired", new { }));
             }
             MatchWaiting();
         }

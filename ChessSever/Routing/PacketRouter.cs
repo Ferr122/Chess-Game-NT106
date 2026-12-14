@@ -19,6 +19,8 @@ public sealed class PacketRouter(IAccountStore store, AccountService accounts, P
     // Bounded authentication concurrency protects game/heartbeat handling from password-hash bursts.
     // Serializing login/reset also makes session revocation atomic with respect to new logins.
     private readonly SemaphoreSlim _accountGate = new(1, 1);
+    // Keep the friendship check and invitation delivery ordered with unfriend requests.
+    private readonly SemaphoreSlim _inviteGate = new(1, 1);
     private readonly AttemptLimiter _attempts = new();
 
     public async Task HandleAsync(ClientSession session, Packet packet, CancellationToken ct)
@@ -94,6 +96,25 @@ public sealed class PacketRouter(IAccountStore store, AccountService accounts, P
                 case "Hint": result = await games.HintAsync(session, packet.Read<PracticeAction>(), ct); break;
                 case "Undo": result = games.Undo(session, packet.Read<PracticeAction>()); break;
                 case "CreateRoom": result = games.CreateRoom(session, packet.Read<CreateRoomRequest>()); break;
+                case "InviteFriend":
+                {
+                    var user = RequireUser(session);
+                    var invite = packet.Read<InviteFriendRequest>();
+                    if (invite.Username is not { Length: >= 3 and <= 20 })
+                        throw new ServiceException("BAD_INPUT", "Tên người chơi không hợp lệ.");
+                    Limit("invite:" + user.Id, 10, TimeSpan.FromMinutes(1));
+                    await _inviteGate.WaitAsync(ct);
+                    try
+                    {
+                        var profile = await store.PeopleAsync(user.Id, new("profile", invite.Username), ct);
+                        if (profile.Players.SingleOrDefault() is not { Relation: "friend" } friend)
+                            throw new ServiceException("NOT_FRIEND", "Chỉ có thể mời người đã kết bạn.");
+                        result = games.CreateRoom(session, new(invite.Color), friend.Username);
+                    }
+                    finally { _inviteGate.Release(); }
+                    break;
+                }
+                case "DeclineInvite": result = games.DeclineInvite(session, packet.Read<RoomCode>()); break;
                 case "JoinRoom": result = games.JoinRoom(session, packet.Read<RoomCode>()); break;
                 case "CancelMatch": result = games.CancelMatch(session); break;
                 case "Ready": result = games.Ready(session, packet.Read<MatchRequest>()); break;
@@ -125,7 +146,17 @@ public sealed class PacketRouter(IAccountStore store, AccountService accounts, P
                         throw new ServiceException("BAD_INPUT", "Thao tác bạn bè không hợp lệ.");
                     var other = await store.FindByUsernameAsync(action.Username, ct);
                     if (other == null || other.Id == user.Id) throw new ServiceException("NO_PLAYER", "Người chơi không hợp lệ.");
-                    await store.ChangeFriendAsync(user.Id, other.Id, action.Action, ct);
+                    if (action.Action == "remove")
+                    {
+                        await _inviteGate.WaitAsync(ct);
+                        try
+                        {
+                            await store.ChangeFriendAsync(user.Id, other.Id, action.Action, ct);
+                            games.FriendshipRemoved(user.Id, other.Id);
+                        }
+                        finally { _inviteGate.Release(); }
+                    }
+                    else await store.ChangeFriendAsync(user.Id, other.Id, action.Action, ct);
                     games.FriendChanged(other.Id);
                     result = new { };
                     break;

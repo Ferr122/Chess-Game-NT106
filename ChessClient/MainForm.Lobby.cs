@@ -39,20 +39,21 @@ public sealed partial class MainForm
         return _privateTools;
     }
 
-    private void SetWaiting(bool waiting, string? code = null)
+    private void SetWaiting(bool waiting, string? code = null, string? friend = null)
     {
         _inviteCode = code;
         _btnFindOpponent.Text = PracticeSelected ? "BẮT ĐẦU" : "⚔   TÌM ĐỐI THỦ";
         _btnFindOpponent.Visible = !waiting;
         _btnCancelFind.Visible = waiting;
-        _btnCancelFind.Text = code == null ? "HỦY TÌM TRẬN" : "ĐÓNG PHÒNG";
+        _btnCancelFind.Text = friend != null ? "HỦY LỜI MỜI" : code == null ? "HỦY TÌM TRẬN" : "ĐÓNG PHÒNG";
         _practiceTab.Enabled = _mode.Enabled = !waiting;
-        _privateTools.Visible = !waiting || code != null;
-        _roomColor.Visible = code == null;
-        _difficulty.Visible = PracticeSelected;
-        _createRoom.Visible = _roomCode.Visible = _joinRoom.Visible = code == null && !PracticeSelected;
+        _privateTools.Visible = !waiting || code != null || friend != null;
+        _roomColor.Visible = !waiting;
+        _difficulty.Visible = !waiting && PracticeSelected;
+        _createRoom.Visible = _roomCode.Visible = _joinRoom.Visible = !waiting && !PracticeSelected;
         _copyRoom.Visible = code != null;
-        _inviteLabel.Text = PracticeSelected ? "Màu quân của bạn" : code == null ? "Phòng riêng" : $"Mã phòng   {code}    •    Có hiệu lực 5 phút";
+        _inviteLabel.Text = friend != null ? $"Đã mời {friend}    •    Có hiệu lực 5 phút" :
+            PracticeSelected ? "Màu quân của bạn" : code == null ? "Phòng riêng" : $"Mã phòng   {code}    •    Có hiệu lực 5 phút";
         if (!waiting) _roomCode.Clear();
     }
 

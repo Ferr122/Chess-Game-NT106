@@ -451,7 +451,7 @@ public sealed partial class MainForm : Form
             Dock = DockStyle.Fill,
             ForeColor = Color.Gainsboro,
             Text = "📋 BẮT ĐẦU VÁN CỜ\n\n"
-                 + "Chỉ ván Xếp hạng mới tính điểm Elo. Chọn Xếp hạng hoặc Giải trí rồi bấm Tìm đối thủ. Để chơi cùng bạn, hãy tạo phòng và gửi mã cho bạn mình.\n\n"
+                 + "Chỉ ván Xếp hạng mới tính điểm Elo. Để đấu riêng, vào Bạn bè → Mời chơi hoặc tạo phòng và gửi mã. Cả hai bấm Sẵn sàng để bắt đầu.\n\n"
                  + "Để luyện tập, chọn Chơi với máy, chọn màu quân và độ khó rồi bấm Bắt đầu. Bạn có thể xin gợi ý và đi lại."
         });
 
@@ -549,6 +549,7 @@ public sealed partial class MainForm : Form
 
         var btnNewMatch = _newGame = StyledButton("⚔ Tìm ván mới", async () =>
         {
+            if (_match?.Mode == "private") _mode.SelectedIndex = 1;
             _resultOverlay.Visible = false;
             await ReturnToLobbyAsync();
             await FindMatchAsync();
@@ -1167,6 +1168,12 @@ public sealed partial class MainForm : Form
                 SetWaiting(false);
                 _lobbyConnStatus.Text = "Phòng đã hết hạn. Bạn có thể tạo mã mới.";
                 break;
+            case "GameInvite":
+                ShowGameInvite(packet.Read<GameInvite>());
+                break;
+            case "GameInviteClosed":
+                CloseGameInvite(packet.Read<GameInviteClosed>());
+                break;
             case "MatchFound":
                 _settingsDialog?.Close();
                 _mateSound.Stop();
@@ -1250,7 +1257,7 @@ public sealed partial class MainForm : Form
         _resultTitleLabel.Text = result.Title;
         _resultReasonLabel.Text = $"{result.Message}\n{state.Ply} lượt đi   •   {_whiteSeconds / 60:00}:{_whiteSeconds % 60:00} Trắng   /   {_blackSeconds / 60:00}:{_blackSeconds % 60:00} Đen";
         _reviewButton.Visible = _reviewAgain.Visible = state.Status == "finished" && state.Ply > 0;
-        _newGame.Text = state.Mode == "practice" ? "Chơi ván mới" : "⚔ Tìm ván mới";
+        _newGame.Text = state.Mode switch { "practice" => "Chơi ván mới", "private" => "Tìm trận giải trí", _ => "⚔ Tìm ván mới" };
         _rematchButton.Text = state.Mode == "practice" ? "Đổi bên" : "Tái đấu";
         _rematchButton.Visible = state.Status == "finished";
         AddMessage(result.Message);
@@ -1315,7 +1322,7 @@ public sealed partial class MainForm : Form
         if (waiting)
         {
             _matchStatusBanner.Text = $"{MatchMode.Title(state.Mode)} • 10 phút";
-            _readyTitleLabel.Text = practice ? "LUYỆN TẬP VỚI MÁY" : "⚔ ĐÃ TÌM THẤY ĐỐI THỦ";
+            _readyTitleLabel.Text = practice ? "LUYỆN TẬP VỚI MÁY" : state.Mode == "private" ? "ĐẤU RIÊNG • GIỮ ELO" : "⚔ ĐÃ TÌM THẤY ĐỐI THỦ";
             _readyStatusLabel.Text = practice ? $"{MatchMode.Levels[state.Level - 1]}   •   Bạn cầm quân {(amIWhite ? "trắng" : "đen")}"
                 : _isReady ? "Bạn đã sẵn sàng. Đang đợi đối thủ..."
                 : state.White.Ready || state.Black.Ready ? "Đối thủ đã sẵn sàng!" : "Bấm Sẵn sàng để bắt đầu";
@@ -1383,6 +1390,7 @@ public sealed partial class MainForm : Form
 
     private void SwitchView(Panel target)
     {
+        if (target != _lobbyView) ClearGameInvite();
         _editor?.Close();
         _profile?.Close();
         _friends?.Close();

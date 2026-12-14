@@ -15,7 +15,7 @@
 ## Tính năng chính
 
 - **Tài khoản và bạn bè** – Đăng ký, đăng nhập, đặt lại mật khẩu, đổi ảnh đại diện, kết bạn và xem thống kê cá nhân.
-- **Thi đấu trực tuyến** – Ghép trận xếp hạng theo Elo, chơi giải trí hoặc tạo phòng riêng bằng mã. Chỉ ván xếp hạng làm thay đổi Elo.
+- **Thi đấu trực tuyến** – Ghép trận xếp hạng theo Elo, chơi giải trí, mời bạn bè đấu riêng hoặc tạo phòng bằng mã. Chỉ ván xếp hạng làm thay đổi Elo.
 - **Trong ván đấu** – Mỗi bên có 10 phút, không cộng giây. Người chơi có thể trò chuyện, đề nghị hòa, đầu hàng hoặc kết nối lại khi mất mạng.
 - **Theo dõi và xem lại** – Xem trực tiếp các ván xếp hạng và giải trí, xem lại lịch sử nước đi và xuất biên bản PGN.
 - **Luyện tập** – Chơi với Stockfish ở 4 mức độ khó, xin gợi ý, đi lại và phân tích ván cờ.
@@ -48,7 +48,13 @@ dotnet run --project ChessClient -c Release --no-build
 3. Cả hai cùng chọn **Giải trí** và bấm **Tìm đối thủ**.
 4. Khi ghép trận thành công, cả hai bấm **Sẵn sàng** để bắt đầu.
 
-Để chơi riêng với bạn bè, một người chọn **Tạo phòng** và gửi mã cho người còn lại. Người nhận nhập mã rồi bấm **Vào phòng** trong vòng 5 phút.
+### Mời bạn bè chơi và giữ nguyên Elo
+
+1. Tại sảnh, mở **Bạn bè**. Nếu chưa kết bạn, vào **Tìm kiếm** để gửi yêu cầu và nhờ đối phương đồng ý trong **Lời mời**.
+2. Bấm **Mời chơi** cạnh tên người bạn đang trực tuyến hoặc trên trang cá nhân của họ. Bạn có thể **Hủy lời mời** trong lúc chờ.
+3. Người nhận chọn **Đồng ý** hoặc **Từ chối** trong vòng 5 phút. Khi đã vào phòng, cả hai bấm **Sẵn sàng**.
+
+Ván đấu và các ván **Tái đấu** đều giữ nguyên Elo của cả hai. Hai người vẫn xem được kết quả trong **Ván đã chơi**. Bạn cũng có thể chọn **Tạo phòng** và gửi mã để người khác **Vào phòng** trong vòng 5 phút.
 
 ## Cấu hình tùy chọn
 

@@ -18,6 +18,21 @@
 
 Máy chủ dùng `StandardChessRules` với `Hello.rulesMode` là `Standard`. Khi chưa cấu hình SQL, `FileAccountStore` lưu tài khoản cục bộ cho một tiến trình, lịch sử ở trong RAM và Elo mặc định là 1200.
 
+## Mời bạn bè đấu riêng
+
+`InviteFriend` kiểm tra quan hệ bạn bè trong tệp cục bộ hoặc SQL Server. Máy chủ chỉ gửi lời mời khi người nhận đang trực tuyến, chưa có lời mời khác và không bận tìm trận, chờ phòng, chơi hoặc xem ván đấu. Mỗi tài khoản được gửi tối đa 10 yêu cầu mời chơi mỗi phút.
+
+Máy chủ giữ lời mời trong bộ nhớ tối đa 5 phút. Khi người nhận đồng ý, máy chủ ghép hai người vào phòng `private`. Ván đấu và tái đấu không xuất hiện trong danh sách xem trực tiếp. Kết quả vẫn được tính vào thống kê thắng, hòa, thua. SQL Server chỉ điều chỉnh Elo cho `ranked`, nên cả hai người chơi giữ nguyên điểm trong phòng riêng.
+
+### Demo khi thuyết trình
+
+[Slide PowerPoint minh họa kết quả kiểm thử Elo](Moi-ban-dau-rieng.pptx)
+
+1. Đăng nhập hai tài khoản đã kết bạn trên hai cửa sổ, ghi lại Elo của mỗi người tại sảnh.
+2. Trên cửa sổ thứ nhất, chọn **Bạn bè → Mời chơi**. Trên cửa sổ thứ hai, chọn **Đồng ý**. Cả hai bấm **Sẵn sàng**.
+3. Đi vài nước rồi cho một bên đầu hàng. Về sảnh, mở **Ván đã chơi** để xem kết quả và đối chiếu Elo của cả hai với điểm ban đầu.
+4. Nếu dùng SQL Server, có thể so sánh với một ván **Xếp hạng** có người thắng để minh họa sự khác biệt.
+
 ## Bật SQL Server
 
 Từ thư mục gốc, chạy script tạo hoặc cập nhật cơ sở dữ liệu trước khi khởi động server trong cùng terminal.

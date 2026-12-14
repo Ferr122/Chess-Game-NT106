@@ -30,6 +30,7 @@ public sealed partial class GameCoordinator
             lock (_lobby)
             {
                 RequireAvailable(session, watching: true);
+                CloseIncoming(session, "busy");
                 session.Watching = room;
                 room.Viewers.Add(session);
             }
