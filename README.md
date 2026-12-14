@@ -10,8 +10,6 @@
 2. **Đăng nhập** hoặc chọn **Tạo tài khoản** sau đó nhập mã được gửi về từ email đã đăng kí. Nhập mã gồm 6 chữ số từ email trước khi hết hạn sau 5 phút. User có thể xin mã mới sau 60 giây.
 3. **Practing to beat Magnus**, tìm đối thủ ở sảnh hoặc [mời bạn đấu riêng](#mời-bạn-bè-chơi-và-giữ-nguyên-elo). 
 
-Trong lượt đối thủ, bạn có thể premove trước các nước đi. Mỗi khi đến lượt, ứng dụng sẽ thực hiện các nước theo thứ tự đã premove. Nhấn **Esc** để hủy cả chuỗi. Nếu một nước mất hiệu lực (khi bị ăn mất quân hoặc khi bị chặn hoặc khi bị chiếu), server sẽ xử lý bằng cách tự hủy các nước còn lại.
-
 ### Mời bạn bè chơi và giữ nguyên Elo
 
 1. Mở **Bạn bè vào thanh Tìm kiếm** để kết bạn. Người nhận lời mời xác nhận trong **Lời mời**.
