@@ -1,10 +1,19 @@
 # Chạy và tích hợp server/TCP
 
-## Trạng thái bản hiện tại
+## Chọn cách chạy máy chủ
 
-- Một server .NET 10, TCP mặc định `127.0.0.1:9000`, tối đa 100 kết nối theo `ServerOptions`.
+| Môi trường | Cách khởi động | Kết nối của người chơi |
+|---|---|---|
+| Máy cá nhân | Chạy `ChessDashboard` hoặc `ChessSever` từ mã nguồn | Client không có `server.json` hiển thị **Cài đặt kết nối**. Mặc định dùng `127.0.0.1:9000`. |
+| Azure Windows VM | Dịch vụ `NT106Chess` chạy `ChessSever.exe --service --config` với đường dẫn cấu hình | Client phát hành đọc `server.json` cạnh tệp thực thi, bật TLS và ẩn phần nhập địa chỉ. |
+
+`ChessDashboard` quản lý máy chủ do chính nó khởi động. Để xem tình trạng dịch vụ trên Azure, dùng `Get-Service NT106Chess` và nhật ký tại `C:\ProgramData\NT106Chess\Logs\server.log`.
+
+## Thông số mặc định
+
+- Máy chủ .NET 10 có giới hạn 100 kết nối trong [ServerOptions](../ChessSever/ServerOptions.cs). Đây là ngưỡng cấu hình. Kịch bản kiểm thử đồng thời đã chạy với 10 client trong 5 phòng.
 - Client WinForms dùng chung giao thức trong `Shared`, có form cấp mã/đặt lại mật khẩu.
-- Đăng ký với tên 3–20 ký tự chữ ASCII/số/gạch dưới, email duy nhất và mật khẩu 8–128 ký tự có chữ và số.
+- Đăng ký với tên 3–20 ký tự chữ ASCII/số/gạch dưới, email duy nhất, mã xác nhận 6 số và mật khẩu 8–128 ký tự có chữ và số.
 - Mật khẩu dùng PBKDF2-HMAC-SHA256, 600.000 vòng, salt 16 byte và hash 32 byte.
 - Một tài khoản có một phiên đăng nhập. Đăng nhập thành công gắn danh tính vào kết nối.
 - Xếp hạng ưu tiên người chờ lâu rồi chọn đối thủ gần Elo nhất. Mức chênh tối đa là 50, 100, 200, 400 Elo tương ứng từ giây 0, 10, 20, 30. Sau 45 giây có thể ghép với mọi mức Elo. Giải trí dùng hàng đợi riêng theo thứ tự đến.
@@ -26,12 +35,111 @@ Máy chủ giữ lời mời trong bộ nhớ tối đa 5 phút. Khi người nh
 
 ### Demo khi thuyết trình
 
-[Slide PowerPoint minh họa kết quả kiểm thử Elo](Moi-ban-dau-rieng.pptx)
+[Slide minh họa Elo](Moi-ban-dau-rieng.pptx) · [Bài thuyết trình 14 slide](bao-cao/02_Co_vua_truc_tuyen_Nhom_10.pptx) · [Kịch bản 5 người và 5 phút demo](bao-cao/01_Kich_ban_Nhom_10_15_phut.pdf)
 
 1. Đăng nhập hai tài khoản đã kết bạn trên hai cửa sổ, ghi lại Elo của mỗi người tại sảnh.
 2. Trên cửa sổ thứ nhất, chọn **Bạn bè → Mời chơi**. Trên cửa sổ thứ hai, chọn **Đồng ý**. Cả hai bấm **Sẵn sàng**.
 3. Đi vài nước rồi cho một bên đầu hàng. Về sảnh, mở **Ván đã chơi** để xem kết quả và đối chiếu Elo của cả hai với điểm ban đầu.
 4. Nếu dùng SQL Server, có thể so sánh với một ván **Xếp hạng** có người thắng để minh họa sự khác biệt.
+
+## Triển khai Azure Windows VM
+
+### Yêu cầu và gói phát hành
+
+Chuẩn bị VM Windows Server x64 với địa chỉ IPv4 công cộng tĩnh. Các lệnh dưới đây minh họa bằng `20.1.2.3`. Thay bằng địa chỉ của VM ở cả ba bước đóng gói, tạo chứng chỉ và phát hành client.
+
+Từ máy phát triển có .NET 10 SDK, phát hành server và client dạng self-contained cho Windows x64:
+
+```powershell
+.\scripts\Publish-Azure.ps1 -ServerHost 20.1.2.3
+```
+
+Mặc định các ZIP và tệp SHA-256 nằm trong `artifacts/azure/`. Dùng `-OutputRoot` để chọn thư mục khác. Chuyển `NT106Chess-server-win-x64.zip` lên VM và giải nén vào thư mục tạm, ví dụ `C:\Chess\Setup`. Trình cài đặt chép nội dung sang `C:\Chess\Server`, vì vậy hai thư mục cần khác nhau. Gói client ở bước này chưa có dấu vân tay của chứng chỉ tự ký.
+
+### Cài dịch vụ trên VM
+
+1. Cài SQL Server Express với instance `SQLEXPRESS` và công cụ `sqlcmd`. Chỉ server ứng dụng cần truy cập SQL; **không** mở cổng public 1433.
+2. Mở PowerShell bằng quyền Administrator trong thư mục server đã giải nén và tạo chứng chỉ cho **đúng** public IP tĩnh:
+
+   ```powershell
+   Set-ExecutionPolicy -Scope Process Bypass
+   .\New-Azure-TlsCertificate.ps1 -PublicIp 20.1.2.3
+   ```
+
+   Script tạo PFX tự ký với SAN IP chuẩn, password ngẫu nhiên và fingerprint SHA-256. Giữ lại password và fingerprint trong lúc triển khai. Chứng chỉ tự ký hết hạn sau 365 ngày; khi thay chứng chỉ phải cập nhật pin trong client và phát hành client mới.
+
+3. Tạo `hosting.json` từ mẫu, đặt `CHESS_TLS_PASSWORD` thành mật khẩu vừa tạo và giữ `CHESS_TLS_PFX` là `server.pfx`. Điền [cấu hình SMTP](#gửi-mã-qua-email-thật) để mở đăng ký. Giữ tệp PFX và cấu hình ngoài thư mục chứa bộ cài.
+
+   ```powershell
+   $configDir = Join-Path $env:USERPROFILE 'NT106Config'
+   New-Item -ItemType Directory -Path $configDir -Force
+   Move-Item .\server.pfx $configDir
+   Copy-Item .\hosting.example.json "$configDir\hosting.json"
+   notepad "$configDir\hosting.json"
+   ```
+
+4. Cài database schema và Windows Service:
+
+   ```powershell
+   .\Install-Azure-Server.ps1 -ConfigPath "$configDir\hosting.json"
+   Get-Service NT106Chess
+   Get-Content C:\ProgramData\NT106Chess\Logs\server.log -Tail 30
+   ```
+
+   Installer cấu hình listener TCP/TLS, cài schema, cấp quyền `db_owner` trên riêng `OnlineChessDB` cho service account `NetworkService`, giới hạn ACL cho secrets, tạo Windows Firewall rule và cài service Automatic/Delayed Start với chính sách restart. Stockfish có thể thêm lúc build nếu có executable được cấp phép; không bắt buộc để chơi hai người.
+
+5. Trong Azure Portal mở **VM → Networking → Network settings**, thêm inbound rule `TCP 9000`, source `Any`, destination port `9000`. Giữ RDP `3389` chỉ cho IP quản trị. Không mở `1433`, không upload PFX/password vào source control.
+
+### Phát hành client ghim fingerprint
+
+Dùng fingerprint chính xác mà script chứng chỉ in ra:
+
+```powershell
+.\scripts\Publish-Azure.ps1 -ServerHost 20.1.2.3 `
+  -CertificateSha256 0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF
+```
+
+Gửi ZIP `NT106Chess-client-win-x64.zip` trong `artifacts/azure/` cho người chơi. Gói client có `server.json` trỏ thẳng đến VM, bật TLS và ghim chứng chỉ; người chơi chỉ giải nén, mở `ChessClient.exe`, tạo tài khoản và đăng nhập. Phát hành client mới nếu IP hoặc fingerprint thay đổi. Các kết nối không mã hóa hoặc fingerprint sai sẽ bị từ chối.
+
+Nếu client không kết nối được, kiểm tra dịch vụ, nhật ký khởi động, quy tắc TCP 9000 và chứng chỉ của VM. Dùng SHA-256 của **chứng chỉ** cho `-CertificateSha256`. Tệp `.zip.sha256` chỉ dùng để đối chiếu gói nén.
+
+### Cập nhật dịch vụ và phát hành client
+
+Giải nén gói server mới vào thư mục tạm riêng. Chờ các ván đang chơi kết thúc, sao lưu cấu hình và chạy `./Install-Azure-Server.ps1 -ConfigPath 'C:\ProgramData\NT106Chess\hosting.json'` bằng PowerShell quản trị. Trình cài dừng dịch vụ trước khi chép tệp, giữ đường dẫn Stockfish đã cài riêng và khởi động lại. Kiểm tra dòng `Storage=` mới nhất trong log, đặc biệt là `Mail=Smtp` nếu cần đăng ký email. Bản client mới dùng `RequestRegistrationCode`, vì vậy cập nhật máy chủ trước khi mở đăng ký cho người chơi.
+
+Khi đẩy thẻ phiên bản dạng `v*`, [GitHub Actions](../.github/workflows/release.yml) build, chạy bộ kiểm thử cơ bản và tạo GitHub Release. Kiểm tra [cấu hình client công khai](../assets/azure-client.json) trước khi gắn thẻ. Các gói client, server, tài liệu và tệp kiểm tra SHA-256 xuất hiện trong mục Assets. Gắn thẻ mã nguồn không cập nhật dịch vụ trên VM.
+
+### Cấu hình đang chạy
+
+Dịch vụ đọc `C:\ProgramData\NT106Chess\hosting.json` lúc khởi động. [ServerHost](../ChessSever/ServerHost.cs) ưu tiên biến môi trường của tiến trình khi trùng tên với trường trong JSON. `server.json` phía client chỉ chứa `host`, `port` và `certificateSha256` khi ghim chứng chỉ. Khóa API, mật khẩu và tệp PFX nằm phía máy chủ.
+
+Ở lần kiểm tra trên Azure, dịch vụ báo `Storage=ChessDatabase Rules=Standard Mail=Disabled Stockfish=True Moderation=True Coach=False`. Client hoàn tất bắt tay TLS 1.3, nhận `Hello` và nhận phản hồi `OK` cho `Ping`. Phép thử này xác nhận đường truyền và giao thức. Để kiểm tra một ván hoàn chỉnh, thực hiện [kịch bản mời bạn đấu riêng](#demo-khi-thuyết-trình).
+
+### Stockfish 19 và kiểm duyệt chat trên Azure
+
+Đóng các client trước khi cập nhật vì mỗi thao tác cần khởi động lại dịch vụ. Trên VM, mở PowerShell bằng quyền Administrator trong thư mục chứa các script của gói server. Chạy từng lệnh cho tính năng cần bật.
+
+```powershell
+.\Install-Stockfish.ps1
+.\Enable-ChatModeration.ps1
+```
+
+`Install-Stockfish.ps1` tải Stockfish 19 bản Windows x64 từ bản phát hành chính thức, kiểm tra SHA-256 và giao thức UCI, rồi đặt `CHESS_STOCKFISH_PATH` trong `C:\ProgramData\NT106Chess\hosting.json`. Nếu đã tải ZIP, dùng `-ArchivePath` để chọn tệp. Kiểm tra bằng cách mở **Chơi với máy**, chọn màu Đen và đợi máy đi nước đầu tiên.
+
+Chạy `Enable-ChatModeration.ps1` trong phiên PowerShell tương tác trên VM qua Remote Desktop. Nhập khóa vào lời nhắc ẩn. Script gửi chuỗi thử `Good game!` tới `/v1/moderations` rồi lưu `CHESS_MODERATION_API_KEY` trong `hosting.json` có giới hạn quyền truy cập. Không nhập khóa vào Azure Run Command, mã nguồn hoặc gói client. Khi đổi khóa, chạy lại script.
+
+Máy chủ lọc từ cấm cục bộ trước. Khi bật kiểm duyệt, máy chủ gửi nội dung tin chưa bị chặn tới `omni-moderation-latest`. Nếu yêu cầu lỗi hoặc quá 1,8 giây, máy chủ ghi `ModerationLocalOnly` và dùng kết quả cục bộ. Khóa `CHESS_MODERATION_API_KEY` chỉ cấp cho kiểm duyệt. Cấu hình cũ `OPENAI_API_KEY` vẫn bật nhận xét ván cờ và được dùng cho kiểm duyệt nếu chưa có khóa riêng.
+
+```powershell
+Get-Service NT106Chess
+Select-String -Path C:\ProgramData\NT106Chess\Logs\server.log -SimpleMatch 'Storage=' | Select-Object -Last 1
+```
+
+Sau khi bật cả hai tính năng, dòng khởi động sẽ có `Stockfish=True Moderation=True`. `Coach=False` là trạng thái bình thường khi chỉ cấu hình khóa kiểm duyệt. Để kiểm tra API trong lúc chơi, gửi một tin lịch sự ở sảnh và kiểm tra xem có sự kiện `ModerationLocalOnly` cùng thời điểm hay không.
+
+### Chạy trong mạng LAN
+
+Để thử từ máy khác trên cùng LAN, xem [TLS cho mạng LAN](#tls-cho-mạng-lan).
 
 ## Bật SQL Server
 
@@ -77,7 +185,7 @@ Không có tài khoản hoặc mật khẩu mặc định. Dữ liệu tài kho�
 
 ## Gửi mã qua email thật
 
-Đặt các biến môi trường trong terminal chạy server:
+Đặt các biến môi trường trong terminal chạy server hoặc điền các khóa cùng tên vào `hosting.json` trên VM rồi khởi động lại dịch vụ. Cần cấu hình SMTP trước khi mở đăng ký trên VM.
 
 | Biến | Ý nghĩa |
 |---|---|
@@ -90,7 +198,13 @@ Không có tài khoản hoặc mật khẩu mặc định. Dữ liệu tài kho�
 
 Khởi động server **không có** `--demo-mail`. SMTP được gửi qua MailKit, kiểm chứng chỉ bình thường và không hạ xuống kết nối không mã hóa. Nhà cung cấp phải hỗ trợ phương thức xác thực được cấu hình. Không ghi credential vào file được commit.
 
-Nếu không cấu hình SMTP và không bật demo, chức năng reset trả `MAIL_UNAVAILABLE`; các chức năng khác vẫn chạy.
+Với Gmail, dùng `smtp.gmail.com`, cổng `587`, `StartTls`, địa chỉ Gmail cho cả `CHESS_SMTP_FROM` và `CHESS_SMTP_USER`, cùng mật khẩu ứng dụng Google cho `CHESS_SMTP_PASSWORD` nếu tài khoản hỗ trợ. `--demo-mail` luôn ưu tiên lưu thư cục bộ.
+
+Nếu không cấu hình SMTP và không bật demo, cả yêu cầu mã đăng ký và đặt lại mật khẩu đều trả `MAIL_UNAVAILABLE`. Tài khoản đã có vẫn đăng nhập được.
+
+Khi đăng ký, bấm **Gửi mã** rồi nhập mã 6 chữ số từ thư **Mã xác nhận đăng ký**. Máy chủ chỉ tạo tài khoản sau khi xác nhận đúng email. Mã có hạn 5 phút, tối đa 5 lần nhập sai và được gửi lại sau 60 giây. Mã mới thay thế mã cũ cho cùng mục đích. Mã đăng ký và mã đặt lại mật khẩu được kiểm tra riêng.
+
+Kiểm tra `Mail=Smtp` khi khởi động và các sự kiện `RegistrationDeliveryAccepted` hoặc `ResetDeliveryAccepted` khi SMTP nhận thư. Nếu thấy `RegistrationDeliveryFailed` hoặc `ResetDeliveryFailed`, kiểm tra cấu hình theo loại lỗi trong log.
 
 Luồng reset:
 
@@ -107,7 +221,7 @@ Hàng đợi email có giới hạn; lỗi gửi được ghi theo loại lỗi,
 | Biến | Mặc định / ý nghĩa |
 |---|---|
 | `CHESS_BIND` | `127.0.0.1`; đổi IP card LAN hoặc `0.0.0.0` để nghe từ máy khác |
-| `CHESS_PORT` | `9000`. Client cũng đọc giá trị này lúc khởi động, có thể đổi ở màn hình đăng nhập. |
+| `CHESS_PORT` | `9000`. Client không có `server.json` cũng đọc biến này và cho phép đổi ở màn hình đăng nhập. |
 | `CHESS_TLS_PFX` | Đường dẫn chứng chỉ PFX có private key |
 | `CHESS_TLS_PASSWORD` | Mật khẩu PFX nếu có |
 
@@ -125,6 +239,6 @@ Không tự động thêm chứng chỉ vào trust store hoặc tắt xác thự
 | `MoveOutcome` | Trả `Accepted`, vị trí mới, `San` và lỗi nếu có. Khi ván kết thúc, trả `EndReason` và `WinnerColor` (`white`, `black` hoặc `null` nếu hòa). |
 | `Shared.Networking.ChessConnection` | Một vòng đọc, ghép phản hồi qua `requestId`, tự trả lời heartbeat; gắn event handler rồi gọi `Start()` một lần. |
 
-`ChessSever/ServerHost.cs` khởi tạo `StandardChessRules`. Lớp này đổi tọa độ giữa `ChessBoard.Grid[0,0]` (a8) và `ChessPosition.Board[0]` (a1). `TryMove` đi trên bản sao của thế cờ để kiểm tra gợi ý và đi lại mà vẫn giữ đúng lịch sử lặp, bộ đếm 50 nước và quyền nhập thành. `CanMate` cho biết bên còn giờ có khả năng chiếu hết hay không. Máy chủ quản lý đồng hồ, thứ tự lượt, lịch sử, đề nghị hòa và kết nối.
+`ChessSever/ServerHost.cs` khởi tạo `StandardChessRules`. Client và server dùng `BoardEncoding` để đổi tọa độ giữa `ChessBoard.Grid[0,0]` (a8) và `ChessPosition.Board[0]` (a1). `TryMove` đi trên bản sao của thế cờ để kiểm tra gợi ý và đi lại mà vẫn giữ đúng lịch sử lặp, bộ đếm 50 nước và quyền nhập thành. `CanMate` cho biết bên còn giờ có khả năng chiếu hết hay không. Máy chủ quản lý đồng hồ, thứ tự lượt, lịch sử, đề nghị hòa và kết nối.
 
 `GameCoordinator` giữ ván đang chơi trong RAM. SQL lưu các ván đã kết thúc để có thể xem lại sau khi khởi động máy chủ. Client áp dụng trạng thái từ sự kiện `MoveApplied` một lần. Nếu hết hạn chờ một yêu cầu, kiểm tra trạng thái trước khi thử lại thao tác thay đổi trận.

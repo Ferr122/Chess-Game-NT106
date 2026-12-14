@@ -45,6 +45,7 @@ public sealed partial class MainForm
         _clockTimer.Stop();
         _user = null;
         _match = null;
+        CancelPremove();
         _selectedIndex = null;
         SwitchView(_authView);
         _authStatus.ForeColor = Color.Coral;
@@ -91,6 +92,7 @@ public sealed partial class MainForm
         _gameView.Enabled = false;
         CancelPremove();
         _selectedIndex = null;
+        RefreshSquareColors();
         UpdateNetworkStatus();
         AddMessage("Mất kết nối. Đồng hồ vẫn chạy.");
         string error = "Không kết nối lại được. Đăng nhập để xem lịch sử đấu.";

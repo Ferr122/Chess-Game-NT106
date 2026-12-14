@@ -2,7 +2,6 @@
 **/obj/
 .vs/
 .local-data/
-/Chess.Tests/
 TestResults/
 *.log
 *.eml
@@ -12,3 +11,7 @@ accounts.json
 *.p12
 .env
 appsettings.Local.json
+/publish/
+/artifacts/
+hosting.json
+server.json

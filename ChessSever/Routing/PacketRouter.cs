@@ -10,7 +10,7 @@ using SkiaSharp;
 
 namespace ChessSever.Routing;
 
-public sealed class PacketRouter(IAccountStore store, AccountService accounts, PasswordResetService resets,
+public sealed class PacketRouter(IAccountStore store, AccountService accounts, EmailCodeService codes,
     GameCoordinator games, ServerLog log, ChessAI? ai = null, string? engine = null)
 {
     private readonly ChatFilter _filter = new(ai ?? new(), store as ChessDatabase, log);
@@ -41,7 +41,7 @@ public sealed class PacketRouter(IAccountStore store, AccountService accounts, P
             switch (packet.Type)
             {
                 case "Hello":
-                    result = new { protocolVersion = 1, rulesMode = games.RulesMode, mailMode = resets.MailMode };
+                    result = new { protocolVersion = 1, rulesMode = games.RulesMode, mailMode = codes.MailMode };
                     break;
                 case "Ping": result = new { }; break;
                 case "Resume":
@@ -49,6 +49,10 @@ public sealed class PacketRouter(IAccountStore store, AccountService accounts, P
                     try { games.Resume(session, packet, packet.Read<ResumeRequest>()); }
                     finally { _accountGate.Release(); }
                     return;
+                case "RequestRegistrationCode":
+                    Limit("registration-code:" + session.RemoteAddress, 10, TimeSpan.FromMinutes(10));
+                    result = await codes.RequestRegistrationAsync(packet.Read<RegistrationCodeRequest>().Email, ct);
+                    break;
                 case "Register":
                     Limit("register:" + session.RemoteAddress, 10, TimeSpan.FromMinutes(10));
                     await _accountGate.WaitAsync(ct);
@@ -76,7 +80,7 @@ public sealed class PacketRouter(IAccountStore store, AccountService accounts, P
                     return;
                 case "RequestPasswordReset":
                     Limit("reset-request:" + session.RemoteAddress, 10, TimeSpan.FromMinutes(10));
-                    result = await resets.RequestAsync(packet.Read<ResetCodeRequest>().Email, ct);
+                    result = await codes.RequestResetAsync(packet.Read<ResetCodeRequest>().Email, ct);
                     session.Send(Packet.Reply(packet, result, message:
                         "Nếu địa chỉ này đã đăng ký, bạn sẽ nhận được mã trong hộp thư. Hãy kiểm tra cả thư rác và chờ một phút trước khi yêu cầu mã mới."));
                     return;
@@ -85,7 +89,7 @@ public sealed class PacketRouter(IAccountStore store, AccountService accounts, P
                     await _accountGate.WaitAsync(ct);
                     try
                     {
-                        string userId = await resets.CompleteAsync(packet.Read<ResetPasswordRequest>(), ct);
+                        string userId = await codes.CompleteResetAsync(packet.Read<ResetPasswordRequest>(), ct);
                         session.Send(Packet.Reply(packet, message: "Đã đổi mật khẩu. Đăng nhập lại bằng mật khẩu mới."));
                         games.Revoke(userId);
                     }
@@ -203,7 +207,7 @@ public sealed class PacketRouter(IAccountStore store, AccountService accounts, P
                         player = games.AvatarChanged(session, key);
                     }
                     var info = await games.Archive.LobbyAsync(player, games.OnlineCount, ct);
-                    result = info with { Engine = _reviews.Available, Coach = ai?.Enabled == true, Moderation = ai?.Enabled == true,
+                    result = info with { Engine = _reviews.Available, Coach = ai?.CoachEnabled == true, Moderation = ai?.ModerationEnabled == true,
                         RulesAvailable = games.RulesAvailable };
                     break;
                 case "Replay": case "Review":

@@ -18,7 +18,7 @@ public sealed class TcpGameServer
     }
     private readonly ServerOptions _options;
     private readonly PacketRouter _router;
-    private readonly PasswordResetService _resets;
+    private readonly EmailCodeService _codes;
     private readonly GameCoordinator _games;
     private readonly ServerLog _log;
     private readonly TcpListener _listener;
@@ -27,11 +27,11 @@ public sealed class TcpGameServer
     public Task<int> Started => _started.Task;
     public int ConnectionCount => _sessions.Count;
 
-    public TcpGameServer(ServerOptions options, PacketRouter router, PasswordResetService resets,
+    public TcpGameServer(ServerOptions options, PacketRouter router, EmailCodeService codes,
         GameCoordinator games, ServerLog log)
     {
         options.Validate();
-        _options = options; _router = router; _resets = resets; _games = games; _log = log;
+        _options = options; _router = router; _codes = codes; _games = games; _log = log;
         _listener = new(options.Address, options.Port);
     }
 
@@ -45,7 +45,7 @@ public sealed class TcpGameServer
             _listener.Start();
             int port = ((IPEndPoint)_listener.LocalEndpoint).Port;
             maintenance = MaintainAsync(workers.Token);
-            mail = _resets.RunMailWorkerAsync(workers.Token);
+            mail = _codes.RunMailWorkerAsync(workers.Token);
             _started.TrySetResult(port);
             _log.Write("Listening", code: $"{_options.Address}:{port};TLS={_options.Certificate is not null}");
             while (!ct.IsCancellationRequested)
@@ -90,7 +90,7 @@ public sealed class TcpGameServer
         try
         {
             var hello = new ServerHello(session.Id, 1, PacketCodec.MaxBodyBytes, _games.RulesMode,
-                _resets.MailMode, _options.Certificate is not null, (int)_options.HeartbeatInterval.TotalSeconds);
+                _codes.MailMode, _options.Certificate is not null, (int)_options.HeartbeatInterval.TotalSeconds);
             // Each session owns its cancellation. Server shutdown explicitly closes all sessions.
             await session.RunAsync(_router.HandleAsync, hello, CancellationToken.None);
         }

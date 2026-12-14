@@ -32,6 +32,9 @@ public sealed partial class MainForm : Form
     private readonly TextBox _password = new() { Font = new Font("Segoe UI", 11), UseSystemPasswordChar = true, BackColor = BgDark, ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
     private readonly TextBox _confirmPassword = new() { Width = 300, Font = new Font("Segoe UI", 11), UseSystemPasswordChar = true, BackColor = BgDark, ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
     private readonly TextBox _email = new() { Width = 300, Font = new Font("Segoe UI", 11), BackColor = BgDark, ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
+    private readonly TextBox _registrationCode = new() { Width = 140, MaxLength = 6, PlaceholderText = "6 chữ số", BackColor = BgDark, ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
+    private RegistrationCodeReceipt? _registrationReceipt;
+    private DateTimeOffset _resendAt;
     private readonly Panel _registerFieldsPanel = new() { AutoSize = true, Visible = false };
     private readonly Button _btnSubmitAuth;
     private readonly LinkLabel _lnkSwitchAuthMode = new() { Text = "Chưa có tài khoản? Tạo tài khoản mới", AutoSize = true, LinkColor = AccentGreen, ActiveLinkColor = Color.White };
@@ -56,7 +59,6 @@ public sealed partial class MainForm : Form
     private readonly Label _matchStatusBanner = new() { AutoSize = true, Font = new Font("Segoe UI", 10, FontStyle.Bold), ForeColor = Color.Gold, Text = "Chờ sẵn sàng..." };
     private readonly Label _material = new() { AutoSize = true, ForeColor = Color.Gainsboro };
 
-    private readonly Button _btnReady;
     private readonly Button _btnSync;
     private readonly Button _btnSend;
     private readonly Button _btnResign;
@@ -114,7 +116,9 @@ public sealed partial class MainForm : Form
     private string _currentBoard = new('.', 64);
     private bool _isFlipped;
 
-    public MainForm()
+    public MainForm() : this(null) { }
+
+    internal MainForm(ServerAddress? address)
     {
         SuspendLayout();
         AutoScaleDimensions = new(96, 96);
@@ -133,7 +137,6 @@ public sealed partial class MainForm : Form
         _btnCancelFind = StyledButton("✖ HỦY TÌM TRẬN", CancelMatchAsync, Color.FromArgb(180, 55, 55), Color.White);
         _btnCancelFind.Visible = false;
 
-        _btnReady = StyledButton("✔ Sẵn sàng", () => MatchCommandAsync("Ready"), AccentGreen, Color.White);
         _btnOverlayReady = StyledButton("✔ SẴN SÀNG", () => MatchCommandAsync("Ready"), AccentGreen, Color.White);
         _btnOverlayLeave = StyledButton("Rời phòng", () => MatchCommandAsync("Resign"), CardDark, Color.Gainsboro);
 
@@ -143,12 +146,19 @@ public sealed partial class MainForm : Form
         _btnBackLobby = StyledButton("⬅ Sảnh chờ", ReturnToLobbyAsync, Color.FromArgb(30, 120, 190), Color.White);
         _btnBackLobby.Visible = false;
 
-        if (int.TryParse(Environment.GetEnvironmentVariable("CHESS_PORT"), out int port) && port is >= 1 and <= 65535)
+        if (address != null)
+        {
+            _host.Text = address.Host;
+            _port.Value = address.Port;
+            _tls.Checked = true;
+            _pin.Text = address.CertificateSha256 ?? "";
+        }
+        else if (int.TryParse(Environment.GetEnvironmentVariable("CHESS_PORT"), out int port) && port is >= 1 and <= 65535)
             _port.Value = port;
         _clockTimer.Tick += OnClockTick;
         _readyTimer.Tick += OnReadyTick;
 
-        BuildAuthView();
+        BuildAuthView(address == null);
         BuildLobbyView();
         BuildGameView();
         SetupSocial();
@@ -170,91 +180,136 @@ public sealed partial class MainForm : Form
 
     private sealed class LoginArtPanel : Panel
     {
+        private static readonly string[] FeaturePairs =
+        [
+            "Xếp hạng   •   Phòng riêng",
+            "Luyện tập   •   Phân tích ván cờ",
+            "Xem trực tiếp   •   Mời bạn chơi"
+        ];
+
+        private const double SlideSeconds = 3.8;
+        private const double GapSeconds = 0.12;
+        private readonly System.Diagnostics.Stopwatch _clock = new();
+        private readonly System.Windows.Forms.Timer _timer = new() { Interval = 15 };
+        private readonly Font _badgeFont = new("Segoe UI", 9.5f, FontStyle.Bold);
+        private Rectangle _badgeStrip;
+
         public LoginArtPanel()
         {
             DoubleBuffered = true;
             ResizeRedraw = true;
+            _timer.Tick += (_, _) =>
+            {
+                if (!_badgeStrip.IsEmpty) Invalidate(_badgeStrip);
+            };
         }
-    }
 
-    private void BuildAuthView()
-    {
-        var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new(0) };
-        split.ColumnStyles.Add(new(SizeType.Percent, 55));
-        split.ColumnStyles.Add(new(SizeType.Percent, 45));
-
-        var artPanel = new LoginArtPanel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(30, 28, 26) };
-        var badgeClock = new System.Diagnostics.Stopwatch();
-        var badgeTimer = new System.Windows.Forms.Timer { Interval = 16 };
-        Rectangle badgeStrip = Rectangle.Empty;
-        void UpdateBadgeTimer()
+        public void Animate(bool enabled)
         {
-            badgeTimer.Enabled = artPanel.Visible && WindowState != FormWindowState.Minimized;
-            if (badgeTimer.Enabled) badgeClock.Start(); else badgeClock.Stop();
+            _timer.Enabled = enabled;
+            if (enabled) _clock.Start(); else _clock.Stop();
         }
-        badgeTimer.Tick += (_, _) => { if (!badgeStrip.IsEmpty) artPanel.Invalidate(badgeStrip); };
-        artPanel.VisibleChanged += (_, _) => UpdateBadgeTimer();
-        Resize += (_, _) => UpdateBadgeTimer();
-        artPanel.Disposed += (_, _) => badgeTimer.Dispose();
-        artPanel.Paint += (_, e) =>
+
+        protected override void Dispose(bool disposing)
         {
+            if (disposing)
+            {
+                _timer.Dispose();
+                _badgeFont.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        private void DrawBadge(Graphics g, Brush brush)
+        {
+            double elapsed = _clock.Elapsed.TotalSeconds;
+            double cycle = SlideSeconds + GapSeconds;
+            int pass = (int)(elapsed / cycle);
+            double t = (elapsed % cycle) / SlideSeconds;
+            if (t >= 1) return;
+
+            // Slow down while the full pair is readable in the middle of the strip.
+            double progress = t + 0.65 * Math.Sin(Math.Tau * t) / Math.Tau;
+            if (pass % 2 != 0) progress = 1 - progress;
+            string text = FeaturePairs[pass % FeaturePairs.Length];
+            float width = g.MeasureString(text, _badgeFont).Width;
+            float x = _badgeStrip.Left - width + (float)progress * (_badgeStrip.Width + width);
+            var state = g.Save();
+            g.IntersectClip(_badgeStrip);
+            g.DrawString(text, _badgeFont, brush, x, _badgeStrip.Top + 2);
+            g.Restore(state);
+        }
+
+        private Rectangle BoardBounds()
+        {
+            int tile = Math.Max(8, Math.Min(LogicalToDeviceUnits(66), Math.Min(Width / 9, Height / 11)));
+            int size = tile * 6;
+            return new((Width - size) / 2, Math.Max(LogicalToDeviceUnits(8), (Height - size - LogicalToDeviceUnits(160)) / 2), size, size);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
 
-            float scale = artPanel.DeviceDpi / 96f;
-            int tile = Math.Max(8, Math.Min((int)(66 * scale), Math.Min(artPanel.Width / 9, artPanel.Height / 11)));
-            int boardSize = tile * 6;
-            int boardX = (artPanel.Width - boardSize) / 2;
-            int startY = Math.Max(8, (artPanel.Height - boardSize - (int)(160 * scale)) / 2);
+            using var green = new SolidBrush(AccentGreen);
+            if (_badgeStrip.Contains(e.ClipRectangle)) { DrawBadge(g, green); return; }
 
-            using var badgeFont = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-            using var rookBrush = new SolidBrush(AccentGreen);
-            const string badgeText = "Xếp hạng   •   Phòng riêng   •   Phân tích ván cờ";
-            void DrawBadge()
+            Rectangle board = BoardBounds();
+            int tile = board.Width / 6;
+            if (board.IntersectsWith(e.ClipRectangle))
             {
-                float center = (artPanel.Width - g.MeasureString(badgeText, badgeFont).Width) / 2f;
-                float travel = Math.Clamp(center - 16 * scale, 0, 72 * scale);
-                float offset = travel * (float)Math.Sin(badgeClock.Elapsed.TotalSeconds * Math.Tau / 8);
-                g.DrawString(badgeText, badgeFont, rookBrush, center + offset, badgeStrip.Top + 2);
+                using var light = new SolidBrush(Color.FromArgb(55, 70, 42));
+                using var dark = new SolidBrush(Color.FromArgb(44, 42, 39));
+                for (int r = 0; r < 6; r++)
+                    for (int c = 0; c < 6; c++)
+                    {
+                        var cell = new Rectangle(board.X + c * tile, board.Y + r * tile, tile, tile);
+                        if (cell.IntersectsWith(e.ClipRectangle)) g.FillRectangle((r + c) % 2 == 0 ? light : dark, cell);
+                    }
+
+                using var pieceFont = new Font("Segoe UI Symbol", tile * 2.9f, FontStyle.Bold, GraphicsUnit.Pixel);
+                SizeF rookSize = g.MeasureString("♜", pieceFont);
+                float rookX = board.X + (board.Width - rookSize.Width) / 2f;
+                float rookY = board.Y + (board.Height - rookSize.Height) / 2f;
+                using var shadowBrush = new SolidBrush(Color.FromArgb(140, 0, 0, 0));
+                g.DrawString("♜", pieceFont, shadowBrush, rookX + 5, rookY + 6);
+                g.DrawString("♜", pieceFont, green, rookX, rookY);
             }
-            if (badgeStrip.Contains(e.ClipRectangle)) { DrawBadge(); return; }
 
-            for (int r = 0; r < 6; r++)
-                for (int c = 0; c < 6; c++)
-                {
-                    using var b = new SolidBrush((r + c) % 2 == 0 ? Color.FromArgb(55, 70, 42) : Color.FromArgb(44, 42, 39));
-                    g.FillRectangle(b, boardX + c * tile, startY + r * tile, tile, tile);
-                }
-
-            using var pieceFont = new Font("Segoe UI Symbol", tile * 2.9f, FontStyle.Bold, GraphicsUnit.Pixel);
-            SizeF rookSize = g.MeasureString("♜", pieceFont);
-            float rookX = boardX + (boardSize - rookSize.Width) / 2f;
-            float rookY = startY + (boardSize - rookSize.Height) / 2f;
-
-            using var shadowBrush = new SolidBrush(Color.FromArgb(140, 0, 0, 0));
-            g.DrawString("♜", pieceFont, shadowBrush, rookX + 5, rookY + 6);
-
-            g.DrawString("♜", pieceFont, rookBrush, rookX, rookY);
-
+            int y1 = board.Bottom + LogicalToDeviceUnits(28);
             using var brandFont = new Font("Segoe UI", 22, FontStyle.Bold);
             using var subFont = new Font("Segoe UI", 11);
 
             string titleText = "CỜ VUA - NT106";
             string subText = "Chơi cùng bạn bè hoặc luyện tập với máy";
 
-            float y1 = startY + boardSize + 28;
             SizeF titleSize = g.MeasureString(titleText, brandFont);
-            g.DrawString(titleText, brandFont, Brushes.White, (artPanel.Width - titleSize.Width) / 2f, y1);
+            g.DrawString(titleText, brandFont, Brushes.White, (Width - titleSize.Width) / 2f, y1);
 
-            float y2 = y1 + titleSize.Height + 10;
+            float y2 = y1 + titleSize.Height + LogicalToDeviceUnits(10);
             SizeF subSize = g.MeasureString(subText, subFont);
-            g.DrawString(subText, subFont, Brushes.Silver, (artPanel.Width - subSize.Width) / 2f, y2);
+            g.DrawString(subText, subFont, Brushes.Silver, (Width - subSize.Width) / 2f, y2);
 
-            float y3 = y2 + subSize.Height + 14;
-            badgeStrip = new Rectangle(0, (int)y3 - 2, artPanel.Width, (int)Math.Ceiling(badgeFont.GetHeight(g)) + 6);
-            DrawBadge();
-        };
+            int y3 = (int)(y2 + subSize.Height) + LogicalToDeviceUnits(14);
+            int stripWidth = Math.Min(Width, LogicalToDeviceUnits(340));
+            _badgeStrip = new Rectangle((Width - stripWidth) / 2, y3 - 2, stripWidth, (int)Math.Ceiling(_badgeFont.GetHeight(g)) + 6);
+            DrawBadge(g, green);
+        }
+    }
+
+    private void BuildAuthView(bool allowServerSelection)
+    {
+        var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new(0) };
+        split.ColumnStyles.Add(new(SizeType.Percent, 55));
+        split.ColumnStyles.Add(new(SizeType.Percent, 45));
+
+        var artPanel = new LoginArtPanel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(30, 28, 26) };
+        void UpdateBadgeTimer() => artPanel.Animate(artPanel.Visible && WindowState != FormWindowState.Minimized);
+        artPanel.VisibleChanged += (_, _) => UpdateBadgeTimer();
+        Resize += (_, _) => UpdateBadgeTimer();
 
         var rightWrapper = new Panel { Dock = DockStyle.Fill, BackColor = BgDark };
 
@@ -304,9 +359,42 @@ public sealed partial class MainForm : Form
 
         var regFlow = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new(0) };
         _registerFieldsPanel.AutoSizeMode = _serverConfigPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        var sendCode = new Button { Text = "Gửi mã", Width = 150, Height = 32, FlatStyle = FlatStyle.Flat,
+            ForeColor = Color.White, BackColor = CardDark, Cursor = Cursors.Hand };
+        var codeRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new(0) };
+        _registrationCode.Margin = new(3, 8, 3, 0);
+        codeRow.Controls.AddRange([_registrationCode, sendCode]);
+        var resendTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+        FormClosed += (_, _) => resendTimer.Dispose();
+        void RefreshSendCode()
+        {
+            int seconds = Math.Max(0, (int)Math.Ceiling((_resendAt - DateTimeOffset.UtcNow).TotalSeconds));
+            sendCode.Enabled = !_busy && seconds == 0;
+            sendCode.BackColor = sendCode.Enabled ? CardDark : Color.FromArgb(195, 205, 183);
+            sendCode.Text = seconds > 0 ? $"Gửi lại sau {seconds}s" : _registrationReceipt == null ? "Gửi mã" : "Gửi lại mã";
+            resendTimer.Enabled = seconds > 0 || _busy;
+        }
+        resendTimer.Tick += (_, _) => RefreshSendCode();
+        _email.TextChanged += (_, _) =>
+        {
+            _registrationReceipt = null;
+            _registrationCode.Clear();
+            _resendAt = default;
+            _authStatus.Text = "";
+            RefreshSendCode();
+        };
+        sendCode.Click += async (_, _) =>
+        {
+            await RunBusyAsync(async () =>
+            {
+                RefreshSendCode();
+                await SendRegistrationCodeAsync();
+            });
+            RefreshSendCode();
+        };
         regFlow.Controls.AddRange([
             FieldLabel("Xác nhận mật khẩu:"), _confirmPassword,
-            FieldLabel("Địa chỉ thư điện tử"), _email
+            FieldLabel("Email"), _email, FieldLabel("Mã xác nhận email"), codeRow
         ]);
         _registerFieldsPanel.Controls.Add(regFlow);
 
@@ -316,6 +404,7 @@ public sealed partial class MainForm : Form
 
         _lnkSwitchAuthMode.Click += (_, _) =>
         {
+            if (_busy) return;
             _isRegisterMode = !_isRegisterMode;
             SetPasswordHidden(true);
             _registerFieldsPanel.Visible = _isRegisterMode;
@@ -330,7 +419,8 @@ public sealed partial class MainForm : Form
         lnkReset.Click += async (_, _) => await RunBusyAsync(ResetAsync);
         var lnkCfg = new LinkLabel { Text = "Cài đặt kết nối", AutoSize = true, LinkColor = Color.Silver };
         lnkCfg.Click += (_, _) => _serverConfigPanel.Visible = !_serverConfigPanel.Visible;
-        extraLinks.Controls.AddRange([lnkReset, lnkCfg]);
+        extraLinks.Controls.Add(lnkReset);
+        if (allowServerSelection) extraLinks.Controls.Add(lnkCfg);
 
         var cfgFlow = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new(0, 8, 0, 0) };
         var hpRow = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false };
@@ -461,7 +551,7 @@ public sealed partial class MainForm : Form
             Text = "♟ TRONG VÁN CỜ\n\n"
                  + "Nhập thành bằng cách di chuyển vua hai ô về phía xe.\n\n"
                  + "Khi tốt đến hàng cuối, chọn quân muốn phong cấp.\n\n"
-                 + "Mỗi bên có 10 phút. Chọn trước một nước khi đối thủ đang đi, nhấn Esc để hủy.\n\n"
+                 + "Chấm là ô có thể đi, vòng tròn là quân có thể bắt. Đặt trước nhiều nước khi đối thủ đang đi. Nhấn Esc để hủy cả chuỗi.\n\n"
                  + "Nhấp phải để đánh dấu ô, kéo chuột phải để vẽ mũi tên. Nhấp trái để xóa."
         };
 
@@ -697,7 +787,7 @@ public sealed partial class MainForm : Form
         _reviewAgain = StyledButton("Xem lại ván", ReviewCurrentAsync, CardDark, Color.White);
         _hint = StyledButton("Gợi ý", HintAsync, AccentGreen, Color.White);
         _undo = StyledButton("Đi lại", UndoAsync, CardDark, Color.White);
-        actionBar.Controls.AddRange([_btnReady, _draw, _decline, _hint, _undo, _btnSync, _btnResign, _btnBackLobby, _reviewAgain]);
+        actionBar.Controls.AddRange([_draw, _decline, _hint, _undo, _btnSync, _btnResign, _btnBackLobby, _reviewAgain]);
         foreach (Button action in actionBar.Controls)
         {
             action.AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -811,8 +901,13 @@ public sealed partial class MainForm : Form
             btn.FlatAppearance.BorderSize = 0;
             btn.Paint += (_, e) =>
             {
+                int index = ScreenToBoardIndex(capturedScreenIdx);
                 DrawSquarePiece(e.Graphics, btn, capturedScreenIdx);
-                DrawNotes(e.Graphics, btn, ScreenToBoardIndex(capturedScreenIdx));
+                if (_settings.LegalMoves && _targets.Contains(index))
+                    DrawMarker(e.Graphics, btn, index, Color.FromArgb(78, 20, 26, 18));
+                else if (_premoves.IsDestination(index))
+                    DrawMarker(e.Graphics, btn, index, Color.FromArgb(180, 35, 99, 196));
+                DrawNotes(e.Graphics, btn, index);
             };
             btn.MouseDown += (_, e) => { if (e.Button == MouseButtons.Right) btn.Capture = true; };
             btn.MouseUp += async (_, e) =>
@@ -877,8 +972,7 @@ public sealed partial class MainForm : Form
         bool amIWhite = IsAmIWhite(_match);
         ClearNotes();
         bool planning = amIWhite != (_match.SideToMove == "white");
-        if (_premove != null) { CancelPremove(); RefreshSquareColors(); }
-        char clickedPiece = _currentBoard[boardIdx];
+        char clickedPiece = DisplayBoard[boardIdx];
 
         if (_selectedIndex == boardIdx)
         {
@@ -887,31 +981,19 @@ public sealed partial class MainForm : Form
             return;
         }
 
-        if (_selectedIndex is null)
-        {
-            if (clickedPiece == '.') return;
-            if (amIWhite && !char.IsUpper(clickedPiece)) return;
-            if (!amIWhite && !char.IsLower(clickedPiece)) return;
-
-            _selectedIndex = boardIdx;
-            RefreshSquareColors();
-            return;
-        }
-
-        if (clickedPiece != '.' && ((amIWhite && char.IsUpper(clickedPiece)) || (!amIWhite && char.IsLower(clickedPiece))))
+        if (amIWhite ? char.IsUpper(clickedPiece) : char.IsLower(clickedPiece))
         {
             _selectedIndex = boardIdx;
             RefreshSquareColors();
             return;
         }
 
-        int from = _selectedIndex.Value;
+        if (_selectedIndex is not int from || !_targets.Contains(boardIdx)) return;
         string fromSq = IndexToAlgebraic(from);
         string toSq = IndexToAlgebraic(boardIdx);
         var current = _match;
-        if (!planning && current.LegalMoves.Length > 0 && !current.LegalMoves.Contains(fromSq + toSq)) return;
         string? promotion = null;
-        if (char.ToUpperInvariant(_currentBoard[from]) == 'P' && boardIdx / 8 is 0 or 7)
+        if (DisplayBoard[from] == (amIWhite ? 'P' : 'p') && boardIdx / 8 == (amIWhite ? 7 : 0))
         {
             promotion = _settings.AutoQueen ? "q" : ChoosePromotion();
             if (promotion == null || current != _match) return;
@@ -919,9 +1001,8 @@ public sealed partial class MainForm : Form
         _selectedIndex = null;
         if (planning)
         {
-            _premove = (from, boardIdx, promotion);
-            _planned.Text = $"Đặt trước {fromSq} → {toSq}   •   Esc để hủy";
-            _planned.Visible = true;
+            _premoves.Enqueue(new(from, boardIdx, promotion));
+            RefreshPlanLabel();
         }
         RefreshSquareColors();
         if (!planning) await SendMoveAsync(new(current.MatchId, current.Version, fromSq, toSq, promotion));
@@ -931,6 +1012,24 @@ public sealed partial class MainForm : Form
 
     private void RefreshSquareColors()
     {
+        _targets.Clear();
+        if (_selectedIndex is int src && _match is { Status: "active" } state)
+        {
+            bool white = IsAmIWhite(state);
+            if (white != (state.SideToMove == "white"))
+            {
+                if (_premoves.Board != null || _premoves.Rebuild(state.Board, white, state.CastlingRights))
+                    _targets.UnionWith(_premoves.Targets(src));
+                else RefreshPlanLabel();
+            }
+            else
+            {
+                string from = IndexToAlgebraic(src);
+                foreach (string move in state.LegalMoves.Split(' '))
+                    if (move.Length == 4 && move.StartsWith(from, StringComparison.Ordinal))
+                        _targets.Add((move[3] - '1') * 8 + move[2] - 'a');
+            }
+        }
         for (int screenIdx = 0; screenIdx < 64; screenIdx++)
         {
             int boardIdx = ScreenToBoardIndex(screenIdx);
@@ -942,14 +1041,11 @@ public sealed partial class MainForm : Form
                 _squares[screenIdx].BackColor = Color.IndianRed;
             else if (_selectedIndex == boardIdx)
                 _squares[screenIdx].BackColor = SquareSelected;
-            else if (_premove is { } plan && (plan.From == boardIdx || plan.To == boardIdx))
-                _squares[screenIdx].BackColor = Color.CornflowerBlue;
-            else if (_settings.LegalMoves && _selectedIndex is int src && _match?.LegalMoves.Contains(IndexToAlgebraic(src) + IndexToAlgebraic(boardIdx)) == true)
-                _squares[screenIdx].BackColor = _currentBoard[boardIdx] == '.' ? Color.FromArgb(134,195,172) : Color.SandyBrown;
             else if (_lastFromIndex == boardIdx || _lastToIndex == boardIdx)
                 _squares[screenIdx].BackColor = SquareLastMove;
             else
                 _squares[screenIdx].BackColor = (file + rank) % 2 == 0 ? Palette.Dark : Palette.Light;
+            _squares[screenIdx].Invalidate();
         }
     }
 
@@ -965,12 +1061,37 @@ public sealed partial class MainForm : Form
 
     private async Task EnsureConnectedAsync()
     {
-        if (_connection?.IsConnected == true) return;
+        var endpoint = new Endpoint(_host.Text.Trim(), (int)_port.Value, _tls.Checked, _pin.Text.Trim());
+        if (_connection?.IsConnected == true && _endpoint == endpoint) return;
+        var previous = _connection;
+        _connection = null;
+        if (previous != null) await previous.DisposeAsync();
         _authStatus.ForeColor = Color.Silver;
         _authStatus.Text = "Đang kết nối tới máy chủ...";
-        _endpoint = new(_host.Text.Trim(), (int)_port.Value, _tls.Checked, _pin.Text.Trim());
+        _endpoint = endpoint;
         _connection = await OpenConnectionAsync(CancellationToken.None);
         _connection.Start();
+    }
+
+    private async Task SendRegistrationCodeAsync()
+    {
+        string email = _email.Text.Trim();
+        await EnsureConnectedAsync();
+        var reply = await RequestAsync("RequestRegistrationCode", new RegistrationCodeRequest(email));
+        if (email != _email.Text.Trim()) return;
+        _authStatus.ForeColor = reply.Ok == true ? AccentGreen : Color.Coral;
+        if (reply.Ok != true)
+        {
+            _authStatus.Text = reply.Message ?? "Không thể gửi mã xác nhận.";
+            return;
+        }
+        _registrationReceipt = reply.Read<RegistrationCodeReceipt>();
+        _resendAt = DateTimeOffset.UtcNow.AddSeconds(_registrationReceipt.ResendAfterSeconds);
+        _registrationCode.Clear();
+        _registrationCode.Focus();
+        string source = _registrationReceipt.LocalPickup ? "Mở tệp .eml trong thư mục mail của máy chủ demo."
+            : "Hãy kiểm tra hộp thư và thư rác.";
+        _authStatus.Text = $"{source} Mã có hiệu lực {_registrationReceipt.ExpiresInSeconds / 60} phút.";
     }
 
     private async Task SubmitAuthAsync()
@@ -984,9 +1105,23 @@ public sealed partial class MainForm : Form
                 _authStatus.Text = "Mật khẩu xác nhận không khớp.";
                 return;
             }
-            var reply = await RequestAsync("Register", new RegisterRequest(_username.Text, _email.Text, _password.Text));
+            string code = _registrationCode.Text.Trim();
+            if (_registrationReceipt == null || code.Length != 6 || !code.All(char.IsAsciiDigit))
+            {
+                _authStatus.ForeColor = Color.Coral;
+                _authStatus.Text = _registrationReceipt == null ? "Bấm Gửi mã để xác nhận email." : "Nhập mã gồm 6 chữ số trong email.";
+                return;
+            }
+            var reply = await RequestAsync("Register", new RegisterRequest(_username.Text, _email.Text, _password.Text,
+                _registrationReceipt.VerificationId, code));
             _authStatus.ForeColor = reply.Ok == true ? AccentGreen : Color.Coral;
-            _authStatus.Text = reply.Message ?? (reply.Ok == true ? "Đăng ký thành công! Hãy chuyển sang Đăng nhập." : "Đăng ký thất bại.");
+            if (reply.Ok == true)
+            {
+                _email.Clear();
+                _confirmPassword.Clear();
+                _authStatus.Text = "Đã xác nhận email và tạo tài khoản. Hãy chuyển sang Đăng nhập.";
+            }
+            else _authStatus.Text = reply.Message ?? "Đăng ký thất bại.";
         }
         else
         {
@@ -1073,11 +1208,6 @@ public sealed partial class MainForm : Form
 
         Color bg = locked ? Color.FromArgb(70, 68, 64) : AccentGreen;
         Color fg = locked ? Color.DarkGray : Color.White;
-
-        _btnReady.Enabled = !locked;
-        _btnReady.BackColor = bg;
-        _btnReady.ForeColor = fg;
-        _btnReady.Text = _isReady ? "✔ Đã sẵn sàng" : "✔ Sẵn sàng";
 
         _btnOverlayReady.Enabled = !locked;
         _btnOverlayReady.BackColor = bg;
@@ -1284,6 +1414,12 @@ public sealed partial class MainForm : Form
         _selectedIndex = null;
 
         bool amIWhite = IsAmIWhite(state);
+        if (_premoves.Count == 0) _premoves.Clear();
+        else if (amIWhite != (state.SideToMove == "white") && !_premoves.Rebuild(state.Board, amIWhite, state.CastlingRights))
+        {
+            RefreshPlanLabel();
+            Notify("Đã hủy chuỗi đặt trước vì thế cờ đã thay đổi.");
+        }
         FlipBoardIfNeeded(!amIWhite);
         if (state.LastMove is { } last)
         {
@@ -1315,7 +1451,7 @@ public sealed partial class MainForm : Form
 
         bool waiting = state.Status == "awaitingReady";
         _isReady = amIWhite ? state.White.Ready : state.Black.Ready;
-        _readyTimer.Enabled = _readyOverlay.Visible = _btnReady.Visible = waiting;
+        _readyTimer.Enabled = _readyOverlay.Visible = waiting;
         _clockTimer.Enabled = _btnResign.Visible = state.Status == "active";
         _btnSync.Visible = !practice && (waiting || state.Status == "active");
         _btnBackLobby.Visible = !waiting && state.Status != "active";
@@ -1353,9 +1489,6 @@ public sealed partial class MainForm : Form
 
         _currentBoard = board;
         RefreshSquareColors();
-
-        for (int screenIdx = 0; screenIdx < 64; screenIdx++)
-            _squares[screenIdx].Invalidate();
     }
 
     private void OnClockTick(object? sender, EventArgs e)

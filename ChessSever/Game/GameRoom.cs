@@ -101,5 +101,5 @@ internal sealed class GameRoom(ClientSession? white, ClientSession? black, IChes
         Position.Board, Position.SideToMove, Position.Ply, ReadyDeadline,
         rules.Mode, WinnerId, EndReason, rules.IsInCheck(Position),
         Moves.LastOrDefault(), DrawOfferedBy, Status == "active" ? string.Join(' ', _legal) : "",
-        _whiteMs, _blackMs, _turnStarted, mode, Level);
+        _whiteMs, _blackMs, _turnStarted, mode, Level, Position.CastlingRights);
 }

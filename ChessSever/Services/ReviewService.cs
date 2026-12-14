@@ -34,10 +34,10 @@ public sealed class ReviewService(string? engine, ChessAI ai, ChessDatabase? db,
             var ct = timeout.Token;
             var cached = db == null ? null : await db.AnalysisAsync(id, ct);
             var review = cached == null ? null : JsonSerializer.Deserialize<ReviewPage>(cached);
-            if (review != null && (!ai.Enabled || review.Comment.Length > 0)) return review;
+            if (review != null && (!ai.CoachEnabled || review.Comment.Length > 0)) return review;
             var scores = review?.Scores ?? await EvaluateAsync(engine!, moves, ct);
             string coach = "";
-            if (ai.Enabled)
+            if (ai.CoachEnabled)
             {
                 try { coach = await ai.ExplainAsync(moves, scores, ct); }
                 catch (Exception e) { log.Write("CoachUnavailable", code: e.GetType().Name); }

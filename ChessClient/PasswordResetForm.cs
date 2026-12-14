@@ -9,7 +9,7 @@ public sealed class PasswordResetForm : Form
     private readonly TextBox _code = new() { Width = 150, MaxLength = 6, Name = "txtResetCode", PlaceholderText = "6 chữ số" };
     private readonly TextBox _password = new() { Width = 330, UseSystemPasswordChar = true, Name = "txtNewPassword" };
     private readonly TextBox _confirm = new() { Width = 330, UseSystemPasswordChar = true, Name = "txtConfirmPassword" };
-    private readonly Label _notice = new() { AutoSize = true, MaximumSize = new(420, 0), Text = "Nhập địa chỉ thư điện tử đã đăng ký để nhận mã." };
+    private readonly Label _notice = new() { AutoSize = true, MaximumSize = new(420, 0), Text = "Nhập email đã đăng ký để nhận mã." };
     private readonly Button _send = new() { Text = "Gửi mã", AutoSize = true };
     private readonly Button _reset = new() { Text = "Đặt lại mật khẩu", AutoSize = true, Enabled = false };
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
@@ -36,7 +36,7 @@ public sealed class PasswordResetForm : Form
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new(20), ColumnCount = 1, AutoScroll = true };
         foreach (var control in new Control[]
         {
-            new Label { Text = "Địa chỉ thư điện tử", AutoSize = true }, _email, _send,
+            new Label { Text = "Email", AutoSize = true }, _email, _send,
             new Label { Text = "Mã trong thư (có hiệu lực 5 phút)", AutoSize = true }, _code,
             new Label { Text = "Mật khẩu mới (8-128 ký tự, có chữ và số)", AutoSize = true }, _password,
             new Label { Text = "Nhập lại mật khẩu", AutoSize = true }, _confirm, _reset, _notice
@@ -96,6 +96,7 @@ public sealed class PasswordResetForm : Form
     {
         int remaining = Math.Max(0, (int)Math.Ceiling((_nextSend - DateTimeOffset.UtcNow).TotalSeconds));
         _send.Enabled = !_busy && remaining == 0;
+        _send.BackColor = _send.Enabled ? Color.FromArgb(74,115,39) : Color.FromArgb(195,205,183);
         _send.Text = remaining > 0 ? $"Gửi lại sau {remaining}s" : "Gửi mã";
         _reset.Enabled = !_busy && _resetId is not null;
     }

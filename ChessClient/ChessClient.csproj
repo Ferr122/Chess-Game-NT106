@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Shared/Shared.csproj" />
+    <ProjectReference Include="../ChessGameLogic/ChessGameLogic.csproj" />
   </ItemGroup>
 </Project>

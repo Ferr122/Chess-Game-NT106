@@ -1,57 +1,27 @@
 using Chess.Shared;
+using static Chess.Shared.BoardEncoding;
 
 namespace ChessSever.Game;
 
 public sealed class StandardChessRules : IChessRules
 {
-    private const string Symbols = ".PRNBQK";
     private static readonly ChessPosition Start = Snapshot(new ChessBoard(), 0);
     public string Mode => "Standard";
     public ChessPosition InitialPosition() => Start;
 
-    // Grid[0,0] là a8, còn Board[0] trong giao thức là a1.
-    private static Position Square(int index) => new(7 - index / 8, index % 8);
     private static string Name(Position p) => $"{(char)('a' + p.Col)}{8 - p.Row}";
     private static bool Valid(string name) => name is [>= 'a' and <= 'h', >= '1' and <= '8'];
     private static Position Parse(string name) => new('8' - name[1], name[0] - 'a');
 
     private static ChessPosition Snapshot(ChessBoard board, int ply)
     {
-        var cells = new char[64];
-        for (int i = 0; i < cells.Length; i++)
-        {
-            var square = Square(i);
-            var piece = board.Grid[square.Row, square.Col];
-            char symbol = Symbols[(int)(piece?.Type ?? PieceType.None)];
-            cells[i] = piece?.Color == PieceColor.Black ? char.ToLowerInvariant(symbol) : symbol;
-        }
-        int? ep = board.EnPassantTarget is { } target ? (7 - target.Row) * 8 + target.Col : null;
-        return new(new string(cells), board.CurrentTurn == PieceColor.White ? "white" : "black", ply,
+        int? ep = board.EnPassantTarget is { } target ? Index(target) : null;
+        return new(Encode(board), board.CurrentTurn == PieceColor.White ? "white" : "black", ply,
             board.CastlingRights, ep) { Snapshot = board };
     }
 
-    private static ChessBoard BoardFor(ChessPosition position)
-    {
-        if (position.Snapshot is { } saved) return saved;
-        var grid = new Piece?[8, 8];
-        for (int i = 0; i < 64; i++)
-        {
-            char symbol = position.Board[i];
-            if (symbol == '.') continue;
-            var square = Square(i);
-            var type = (PieceType)Symbols.IndexOf(char.ToUpperInvariant(symbol));
-            var color = char.IsUpper(symbol) ? PieceColor.White : PieceColor.Black;
-            bool moved = type switch
-            {
-                PieceType.King => !position.CastlingRights.Any(c => char.IsUpper(c) == char.IsUpper(symbol)),
-                PieceType.Rook => !position.CastlingRights.Contains(i switch { 0 => 'Q', 7 => 'K', 56 => 'q', 63 => 'k', _ => '-' }),
-                _ => false
-            };
-            grid[square.Row, square.Col] = new(type, color, moved);
-        }
-        return new(grid, position.SideToMove == "white" ? PieceColor.White : PieceColor.Black,
-            position.EnPassantSquare is int ep ? Square(ep) : null);
-    }
+    private static ChessBoard BoardFor(ChessPosition position) => position.Snapshot ?? Decode(position.Board,
+        position.SideToMove == "white" ? PieceColor.White : PieceColor.Black, position.CastlingRights, position.EnPassantSquare);
 
     public string[] LegalMoves(ChessPosition position)
     {

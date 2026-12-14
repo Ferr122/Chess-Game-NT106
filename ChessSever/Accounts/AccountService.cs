@@ -5,7 +5,7 @@ using Shared;
 
 namespace ChessSever.Accounts;
 
-public sealed class AccountService(IAccountStore store)
+public sealed class AccountService(IAccountStore store, EmailCodeService codes)
 {
     public const int PasswordIterations = 600_000;
     // Also used for unknown users, keeping the password-check work comparable.
@@ -18,6 +18,9 @@ public sealed class AccountService(IAccountStore store)
             throw new ServiceException("BAD_INPUT", "Tên đăng nhập gồm 3-20 chữ cái, số hoặc dấu gạch dưới.");
         string email = NormalizeEmail(request.Email);
         ValidatePassword(request.Password);
+        if (await store.FindByUsernameAsync(username, ct) != null)
+            throw new ServiceException("ACCOUNT_EXISTS", "Tên đăng nhập đã được sử dụng.");
+        await codes.VerifyRegistrationAsync(request, ct);
         var (salt, hash) = Hash(request.Password);
         var account = new Account(Guid.NewGuid().ToString("N"), username, email, salt, hash,
             PasswordIterations, Guid.NewGuid().ToString("N"));

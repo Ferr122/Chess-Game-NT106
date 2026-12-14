@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 using ChessSever.Accounts;
 using ChessSever.Database;
 using ChessSever.Services;
@@ -14,15 +15,32 @@ public static class ServerHost
 {
     public static async Task RunAsync(string[] args, CancellationToken ct, Action<ServerMonitor, string>? ready = null)
     {
-        string? Env(string key) => Environment.GetEnvironmentVariable(key);
-        string data = Path.GetFullPath(Env("CHESS_DATA_DIR") ?? Path.Combine(
+        bool hosted = args.Contains("--hosted");
+        Dictionary<string, string>? config = null;
+        if (hosted)
+        {
+            int configIndex = Array.IndexOf(args, "--config");
+            if (configIndex >= 0 && (configIndex + 1 >= args.Length || string.IsNullOrWhiteSpace(args[configIndex + 1])))
+                throw new ArgumentException("--config cần đường dẫn hosting.json.");
+            string fileName = configIndex >= 0
+                ? Path.GetFullPath(args[configIndex + 1])
+                : Path.Combine(AppContext.BaseDirectory, "hosting.json");
+            config = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(fileName))
+                ?? throw new InvalidDataException("hosting.json");
+        }
+        string? Env(string key) => Environment.GetEnvironmentVariable(key) ?? config?.GetValueOrDefault(key);
+        string? FilePath(string key) => Env(key) is { Length: > 0 } path
+            ? Path.GetFullPath(path, hosted ? AppContext.BaseDirectory : Environment.CurrentDirectory) : null;
+        string data = Path.GetFullPath(FilePath("CHESS_DATA_DIR") ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NT106Chess"));
         Directory.CreateDirectory(data);
-        IPAddress bind = IPAddress.Parse(Env("CHESS_BIND") ?? "127.0.0.1");
-        using X509Certificate2? cert = Env("CHESS_TLS_PFX") is { Length: > 0 } pfx
+        IPAddress bind = IPAddress.Parse(Env("CHESS_BIND") ?? (hosted ? "0.0.0.0" : "127.0.0.1"));
+        using X509Certificate2? cert = FilePath("CHESS_TLS_PFX") is { } pfx
             ? X509CertificateLoader.LoadPkcs12FromFile(pfx, Env("CHESS_TLS_PASSWORD"),
                 OperatingSystem.IsWindows() ? X509KeyStorageFlags.DefaultKeySet : X509KeyStorageFlags.EphemeralKeySet)
             : null;
+        if (hosted && (cert == null || cert.NotAfter <= DateTime.Now || cert.NotBefore > DateTime.Now))
+            throw new InvalidDataException("Cần chứng chỉ TLS còn hiệu lực cho máy chủ Internet.");
         var options = new ServerOptions
         {
             Address = bind,
@@ -60,15 +78,16 @@ public static class ServerHost
         using var local = db == null ? new FileAccountStore(file) : null;
         if (db != null) await db.ImportAsync(file, ct);
         IAccountStore store = (IAccountStore?)db ?? local!;
-        var accounts = new AccountService(store);
-        var reset = new PasswordResetService(store, sender, log);
+        var codes = new EmailCodeService(store, sender, log);
+        var accounts = new AccountService(store, codes);
         IChessRules rules = new StandardChessRules();
-        var engine = Env("CHESS_STOCKFISH_PATH");
+        var engine = FilePath("CHESS_STOCKFISH_PATH");
         var games = new GameCoordinator(rules, options.ReadyTimeout, log, db, engine: engine);
-        var ai = new ChessAI(Env("OPENAI_API_KEY"), Env("CHESS_OPENAI_MODEL") ?? "gpt-4.1-mini");
-        var router = new PacketRouter(store, accounts, reset, games, log, ai, engine);
-        var server = new TcpGameServer(options, router, reset, games, log);
-        Console.WriteLine($"Storage={store.GetType().Name} Rules={games.RulesMode} Mail={sender.Mode} Stockfish={File.Exists(engine)} OpenAI={ai.Enabled}");
+        var ai = new ChessAI(Env("OPENAI_API_KEY"), Env("CHESS_OPENAI_MODEL") ?? "gpt-4.1-mini",
+            moderationKey: Env("CHESS_MODERATION_API_KEY"));
+        var router = new PacketRouter(store, accounts, codes, games, log, ai, engine);
+        var server = new TcpGameServer(options, router, codes, games, log);
+        Console.WriteLine($"Storage={store.GetType().Name} Rules={games.RulesMode} Mail={sender.Mode} Stockfish={File.Exists(engine)} Moderation={ai.ModerationEnabled} Coach={ai.CoachEnabled}");
         if (cert is not null)
             Console.WriteLine($"SHA-256 chứng chỉ (chép vào client demo): {Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(cert.RawData))}");
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);

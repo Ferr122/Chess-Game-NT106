@@ -7,7 +7,9 @@ public sealed partial class MainForm
 {
     private readonly HashSet<int> _marks = [];
     private readonly HashSet<(int From, int To)> _arrows = [];
-    private (int From, int To, string? Promotion)? _premove;
+    private readonly PremoveQueue _premoves = new();
+    private readonly HashSet<int> _targets = [];
+    private string DisplayBoard => _premoves.Board ?? _currentBoard;
     private readonly Label _planned = new() { AutoSize = true, Visible = false, ForeColor = Color.LightSkyBlue };
 
     private void ClearNotes()
@@ -32,8 +34,7 @@ public sealed partial class MainForm
     {
         if (_marks.Contains(index))
         {
-            using var fill = new SolidBrush(Color.FromArgb(115, 225, 67, 40));
-            g.FillRectangle(fill, square.ClientRectangle);
+            DrawMarker(g, square, index, Color.FromArgb(195, 225, 67, 40));
         }
         if (_arrows.Count == 0) return;
         PointF Center(int boardIndex)
@@ -48,10 +49,37 @@ public sealed partial class MainForm
         foreach (var (from, to) in _arrows) g.DrawLine(pen, Center(from), Center(to));
     }
 
+    private void DrawMarker(Graphics g, Button square, int index, Color color)
+    {
+        float size = Math.Min(square.ClientSize.Width, square.ClientSize.Height);
+        float x = square.ClientSize.Width / 2f, y = square.ClientSize.Height / 2f;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (DisplayBoard[index] == '.')
+        {
+            using var brush = new SolidBrush(color);
+            float r = size * .155f;
+            g.FillEllipse(brush, x - r, y - r, 2 * r, 2 * r);
+        }
+        else
+        {
+            using var pen = new Pen(color, Math.Max(1, size * .085f));
+            float r = size * .45f;
+            g.DrawEllipse(pen, x - r, y - r, 2 * r, 2 * r);
+        }
+    }
+
+    private void RefreshPlanLabel()
+    {
+        _planned.Visible = _premoves.Count > 0;
+        if (_premoves.Count == 0) return;
+        var next = _premoves.Next;
+        _planned.Text = $"Đặt trước ({_premoves.Count}): {IndexToAlgebraic(next.From)} → {IndexToAlgebraic(next.To)}   •   Esc để hủy";
+    }
+
     private void CancelPremove()
     {
-        _premove = null;
-        _planned.Visible = false;
+        _premoves.Clear();
+        RefreshPlanLabel();
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -66,23 +94,38 @@ public sealed partial class MainForm
 
     private void TryPremove()
     {
-        if (_premove is not { } plan || _busy || _reconnecting != null || _match is not { Status: "active" } state
+        if (_premoves.Count == 0 || _busy || _reconnecting != null || _match is not { Status: "active" } state
             || IsAmIWhite(state) != (state.SideToMove == "white")) return;
-        CancelPremove();
-        RefreshSquareColors();
+        var plan = _premoves.Dequeue();
         string from = IndexToAlgebraic(plan.From), to = IndexToAlgebraic(plan.To);
         if (!state.LegalMoves.Split(' ').Contains(from + to))
         {
-            Notify("Đã hủy nước đặt trước vì không còn hợp lệ.");
+            CancelPremove();
+            RefreshSquareColors();
+            Notify("Đã hủy chuỗi đặt trước vì nước tiếp theo không còn hợp lệ.");
             return;
         }
+        RefreshPlanLabel();
+        RefreshSquareColors();
         _ = SendMoveAsync(new(state.MatchId, state.Version, from, to, plan.Promotion));
     }
 
     private Task SendMoveAsync(MoveRequest move) => RunBusyAsync(async () =>
     {
-        var reply = await RequestAsync("Move", move);
-        if (reply.Ok == true) ApplyState(reply.Read<MatchState>(), trackMove: true);
-        else if (reply.Code == "OUT_OF_SYNC") await MatchCommandAsync("GetState");
+        bool accepted = false;
+        try
+        {
+            var reply = await RequestAsync("Move", move);
+            if (reply.Ok == true)
+            {
+                ApplyState(reply.Read<MatchState>(), trackMove: true);
+                accepted = true;
+            }
+            else if (reply.Code == "OUT_OF_SYNC") await MatchCommandAsync("GetState");
+        }
+        finally
+        {
+            if (!accepted) { CancelPremove(); RefreshSquareColors(); }
+        }
     });
 }

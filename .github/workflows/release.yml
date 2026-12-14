@@ -1,0 +1,41 @@
+name: Publish Windows release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build and run local tests
+        shell: pwsh
+        run: |
+          dotnet build OnlineChess.slnx -c Release --nologo
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project Chess.Tests -c Release --no-build
+      - name: Package client, server and documentation
+        shell: pwsh
+        run: |
+          $endpoint = Get-Content -LiteralPath assets/azure-client.json -Raw | ConvertFrom-Json
+          ./scripts/Publish-Azure.ps1 -ServerHost $endpoint.host -ServerPort $endpoint.port -CertificateSha256 $endpoint.certificateSha256
+          Compress-Archive -Path docs/bao-cao/* -DestinationPath artifacts/azure/NT106Chess-docs.zip
+          foreach ($file in Get-ChildItem artifacts/azure/*.zip) {
+            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($file.Name)" | Set-Content -Encoding ascii -LiteralPath "$($file.FullName).sha256"
+          }
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = Get-ChildItem artifacts/azure -File -Filter '*.zip*' | Select-Object -ExpandProperty FullName
+          gh release create $env:GITHUB_REF_NAME @files --verify-tag --title "Cờ vua trực tuyến NT106 $env:GITHUB_REF_NAME" --notes-file docs/release.md

@@ -8,13 +8,13 @@ public sealed class PickupMailSender(string directory) : IMailSender
     public string Mode => "LocalPickup";
     public bool IsAvailable => true;
 
-    public async Task SendResetAsync(ResetEmail email, CancellationToken ct)
+    public async Task SendAsync(CodeEmail email, CancellationToken ct)
     {
         Directory.CreateDirectory(directory);
-        var message = new MimeMessage();
+        using var message = new MimeMessage();
         message.From.Add(new MailboxAddress("Online Chess Demo", "demo@localhost.invalid"));
         message.To.Add(MailboxAddress.Parse(email.To));
-        message.Subject = "[LOCAL DEMO] Mã đặt lại mật khẩu";
+        message.Subject = "[LOCAL DEMO] " + email.Subject;
         message.Body = new TextPart("plain")
         {
             Text = $"Mã: {email.Code}\nHết hạn: {email.ExpiresAt:O}\nĐây là email mô phỏng cục bộ."

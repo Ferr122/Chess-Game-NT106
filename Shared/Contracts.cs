@@ -1,6 +1,8 @@
 namespace Shared;
 
-public sealed record RegisterRequest(string Username, string Email, string Password);
+public sealed record RegistrationCodeRequest(string Email);
+public sealed record RegistrationCodeReceipt(string VerificationId, int ExpiresInSeconds, int ResendAfterSeconds, bool LocalPickup);
+public sealed record RegisterRequest(string Username, string Email, string Password, string? VerificationId = null, string? Code = null);
 public sealed record LoginRequest(string Username, string Password);
 public sealed record ResetCodeRequest(string Email);
 public sealed record ResetPasswordRequest(string ResetId, string Code, string NewPassword);
@@ -59,7 +61,8 @@ public sealed record MatchState(string MatchId, int Version, string Status,
     DateTimeOffset ReadyDeadline, string RulesMode,
     string? WinnerId = null, string? EndReason = null, bool InCheck = false,
     PlayedMove? LastMove = null, string? DrawOfferedBy = null, string LegalMoves = "",
-    long WhiteMs = 0, long BlackMs = 0, long TurnStartedMs = 0, string Mode = "ranked", int Level = 0);
+    long WhiteMs = 0, long BlackMs = 0, long TurnStartedMs = 0, string Mode = "ranked", int Level = 0,
+    string CastlingRights = "");
 public sealed record PlayedMove(int Ply, string Uci, string San, string Board);
 public sealed record ReplayRequest(string MatchId, int Offset = 0);
 public sealed record ReplayPage(string StartBoard, int Count, PlayedMove[] Moves)

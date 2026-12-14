@@ -244,6 +244,16 @@ namespace Chess.Shared
             }
         }
 
+        // Preview consecutive moves by one side without changing turns or recording game history.
+        public bool TryPreviewMove(Position from, Position to, PieceType promotion)
+        {
+            if (!from.IsValid() || Grid[from.Row, from.Col]?.Color != CurrentTurn || !GetLegalMoves(from).Contains(to))
+                return false;
+            ExecuteMoveInternal(from, to, promotion);
+            EnPassantTarget = null;
+            return true;
+        }
+
         public List<Position> GetLegalMoves(Position from)
         {
             if (!from.IsValid()) return new List<Position>();

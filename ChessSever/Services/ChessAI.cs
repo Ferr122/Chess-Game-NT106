@@ -8,15 +8,20 @@ using Shared;
 
 namespace ChessSever.Services;
 
-public sealed class ChessAI(string? key = null, string model = "gpt-4.1-mini", HttpClient? client = null)
+public sealed class ChessAI(string? key = null, string model = "gpt-4.1-mini", HttpClient? client = null,
+    string? moderationKey = null)
 {
     private static readonly HttpClient Http = new();
-    public bool Enabled => !string.IsNullOrWhiteSpace(key);
+    public bool CoachEnabled => !string.IsNullOrWhiteSpace(key);
+    private string? ModerationKey => string.IsNullOrWhiteSpace(moderationKey) ? key : moderationKey;
+    public bool ModerationEnabled => !string.IsNullOrWhiteSpace(ModerationKey);
 
     private async Task<JsonElement> Post(string endpoint, object content, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/" + endpoint);
-        request.Headers.Authorization = new("Bearer", key);
+        string? apiKey = endpoint == "moderations" ? ModerationKey : key;
+        if (string.IsNullOrWhiteSpace(apiKey)) throw new InvalidOperationException("OpenAI feature disabled.");
+        request.Headers.Authorization = new("Bearer", apiKey);
         request.Content = JsonContent.Create(content);
         using var response = await (client ?? Http).SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
@@ -117,7 +122,7 @@ public sealed class ChatFilter(ChessAI ai, ChessDatabase? db, ServerLog log)
         string normalized = Regex.Replace(text.ToLowerInvariant().Normalize(NormalizationForm.FormKD), @"[\p{Mn}\p{Cf}]", "")
             .Replace('đ','d').Replace('0','o').Replace('1','i').Replace('@','a');
         bool blocked = Banned.IsMatch(normalized);
-        if (!blocked && ai.Enabled)
+        if (!blocked && ai.ModerationEnabled)
         {
             try { blocked = await ai.FlaggedAsync(text, ct); }
             catch (Exception ex) when (!ct.IsCancellationRequested) { log.Write("ModerationLocalOnly", code: ex.GetType().Name); }

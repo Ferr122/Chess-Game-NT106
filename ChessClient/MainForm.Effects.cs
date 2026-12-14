@@ -79,7 +79,7 @@ public sealed partial class MainForm
 
     private void DrawSquarePiece(Graphics g, Button btn, int screenIdx)
     {
-        char piece = _currentBoard[ScreenToBoardIndex(screenIdx)];
+        char piece = DisplayBoard[ScreenToBoardIndex(screenIdx)];
         if (piece != '.' && !_moving.Any(m => m.To == btn)) DrawPiece(g, btn.ClientRectangle, piece);
         foreach (var (from, to, moving) in _moving)
         {

@@ -445,20 +445,25 @@ public sealed partial class GameCoordinator(IChessRules? rules, TimeSpan readyTi
         if (!ValidSquare(request.From) || !ValidSquare(request.To))
             throw new ServiceException("BAD_INPUT", "Ô cờ phải có dạng a1 đến h8.");
         var room = GetRoom(session, request.MatchId);
+        MatchState state;
         lock (room.Gate)
         {
             EnsureMember(room, session);
-            if (CheckClockLocked(room)) return room.Snapshot();
-            if (room.Status != "active") throw new ServiceException("MATCH_NOT_ACTIVE", "Trận chưa bắt đầu hoặc đã kết thúc.");
-            if (request.ExpectedVersion != room.Version)
-                throw new ServiceException("OUT_OF_SYNC", "Trạng thái đã thay đổi. Bấm Đồng bộ lại.");
-            if ((session == room.White ? "white" : "black") != room.Position.SideToMove)
-                throw new ServiceException("NOT_YOUR_TURN", "Chưa đến lượt của bạn.");
-            ApplyMoveLocked(room, request, session.Id);
-            ScheduleComputerLocked(room);
+            if (!CheckClockLocked(room))
+            {
+                if (room.Status != "active") throw new ServiceException("MATCH_NOT_ACTIVE", "Trận chưa bắt đầu hoặc đã kết thúc.");
+                if (request.ExpectedVersion != room.Version)
+                    throw new ServiceException("OUT_OF_SYNC", "Trạng thái đã thay đổi. Bấm Đồng bộ lại.");
+                if ((session == room.White ? "white" : "black") != room.Position.SideToMove)
+                    throw new ServiceException("NOT_YOUR_TURN", "Chưa đến lượt của bạn.");
+                ApplyMoveLocked(room, request, session.Id);
+                ScheduleComputerLocked(room);
+            }
+            // A queued reply by the opponent may run as soon as we release the room lock.
+            state = room.Snapshot();
         }
         ReleaseEndedRoom(room);
-        lock (room.Gate) return room.Snapshot();
+        return state;
     }
 
     private void ApplyMoveLocked(GameRoom room, MoveRequest request, string sessionId)

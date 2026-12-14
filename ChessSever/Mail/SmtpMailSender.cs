@@ -13,17 +13,17 @@ public sealed class SmtpMailSender(SmtpOptions options, Func<SmtpClient>? client
     public string Mode => "Smtp";
     public bool IsAvailable => true;
 
-    public async Task SendResetAsync(ResetEmail email, CancellationToken ct)
+    public async Task SendAsync(CodeEmail email, CancellationToken ct)
     {
-        var message = new MimeMessage();
+        using var message = new MimeMessage();
         message.From.Add(new MailboxAddress("Online Chess NT106", options.From));
         message.To.Add(MailboxAddress.Parse(email.To));
-        message.Subject = "Mã đặt lại mật khẩu Online Chess";
+        message.Subject = email.Subject + " Online Chess";
         message.Body = new TextPart("plain")
         {
-            Text = $"Mã đặt lại mật khẩu của bạn: {email.Code}\n\n"
+            Text = $"{email.Subject} của bạn: {email.Code}\n\n"
                 + $"Mã có hiệu lực đến {email.ExpiresAt:HH:mm:ss 'UTC' dd/MM/yyyy}, chỉ dùng một lần.\n"
-                + "Nếu không yêu cầu đổi mật khẩu, bạn có thể bỏ qua email này."
+                + "Nếu bạn không yêu cầu mã này, hãy bỏ qua email."
         };
         using var smtp = clientFactory?.Invoke() ?? new SmtpClient();
         smtp.Timeout = 15_000;
@@ -33,6 +33,8 @@ public sealed class SmtpMailSender(SmtpOptions options, Func<SmtpClient>? client
             await smtp.AuthenticateAsync(options.Username, options.Password
                 ?? throw new InvalidOperationException("Thiếu mật khẩu SMTP."), ct);
         await smtp.SendAsync(message, ct);
-        await smtp.DisconnectAsync(true, ct);
+        // The provider already accepted DATA. A dropped QUIT reply must not invalidate the code.
+        try { await smtp.DisconnectAsync(true, ct); }
+        catch (Exception ex) when (ex is IOException or ProtocolException or OperationCanceledException) { }
     }
 }
